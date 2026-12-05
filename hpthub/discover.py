@@ -470,15 +470,29 @@ _FORMATS = (("json", "json"), ("csv", "csv"), ("zip", "zip"), ("xlsx", "xlsx"), 
             ("xml", "xml"), ("txt", "txt"), ("gz", "gzip"))
 
 
-def mrf_format(url: str, content_type: str = "", filename: str = "", final_url: str = "") -> str:
+def _is_error(status) -> bool:
+    """True for a known HTTP status outside 2xx; False when there is none (e.g. "" or NaN)."""
+    try:
+        code = int(float(status))
+    except (TypeError, ValueError):
+        return False
+    return not 200 <= code < 300
+
+
+def mrf_format(url: str, content_type: str = "", filename: str = "", final_url: str = "",
+               status=None) -> str:
     """Best guess of the price file's format: the file name the server gives
-    (Content-Disposition), the URL's extension (also after redirects), else the Content-Type."""
+    (Content-Disposition), the URL's extension (also after redirects), else the Content-Type.
+    The Content-Type is not used for an error answer (e.g. 403, 404): it describes the
+    server's error page, not a price file."""
     from urllib.parse import unquote, urlparse
     names = [(filename or "").lower()] + [unquote(urlparse(u).path).lower() for u in (url, final_url) if u]
     for path in names:
         for ext, fmt in _FORMATS:
             if path.endswith("." + ext) or path.endswith(f".{ext}.gz"):
                 return fmt
+    if _is_error(status):
+        return ""
     ct = (content_type or "").lower()
     for key, fmt in (("json", "json"), ("csv", "csv"), ("zip", "zip"), ("spreadsheet", "xlsx"),
                      ("excel", "xls"), ("xml", "xml"), ("html", "html"), ("text/plain", "txt")):
@@ -492,9 +506,10 @@ HEAD_COLS = ("mrf_http_status", "mrf_content_type", "mrf_bytes", "mrf_last_modif
 
 
 def _formats(m: pd.DataFrame) -> pd.DataFrame:
-    m["mrf_format"] = [mrf_format(u, ct, fn, fu) if isinstance(u, str) and u else ""
-                       for u, ct, fn, fu in zip(m["mrf_url"], m["mrf_content_type"].fillna(""),
-                                                m["mrf_filename"].fillna(""), m["mrf_final_url"].fillna(""))]
+    m["mrf_format"] = [mrf_format(u, ct, fn, fu, st) if isinstance(u, str) and u else ""
+                       for u, ct, fn, fu, st in zip(m["mrf_url"], m["mrf_content_type"].fillna(""),
+                                                    m["mrf_filename"].fillna(""), m["mrf_final_url"].fillna(""),
+                                                    m["mrf_http_status"])]
     return m
 
 

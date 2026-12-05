@@ -183,6 +183,16 @@ def test_ein_from_server_filename():
     assert ein.from_parts("https://p.com/d.aspx", "", "https://cdn.com/23-1689692_x_standardcharges.json") == ("23-1689692", "")
 
 
+def test_mrf_format_ignores_error_page():
+    # A broken link (403/404) sends back an HTML error page, not a price file (issue #3)
+    url = "https://a.org/price-transparency/json/x_standardcharges.ashx"
+    assert mrf_format(url, "text/html; charset=utf-8", status=404) == ""
+    assert mrf_format(url, "text/html", status="403.0") == ""  # as stored in hospital_mrfs.csv
+    assert mrf_format(url, "text/html", status=200) == "html"
+    assert mrf_format(url, "application/json", status="") == "json"  # no status known
+    assert mrf_format("https://a.org/x_standardcharges.json", "text/html", status=403) == "json"
+
+
 def test_http_202_is_refused():
     # AWS WAF answers a bot challenge with HTTP 202 and no file (issue #2)
     assert access_issue(202, "") == "refused automated access (HTTP 202)"
