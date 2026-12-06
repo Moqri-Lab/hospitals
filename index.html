@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hospital Price Transparency Hub</title>
+<meta name="description" content="A catalog of where US hospitals publish their price transparency files, read from each hospital's cms-hpt.txt, with a direct link to every price file.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Hospital Price Transparency Hub">
+<meta property="og:description" content="Where US hospitals publish their price transparency files, with a direct link to every price file.">
+<meta property="og:url" content="https://moqri-lab.org/hospitals/">
 <base target="_blank">
 <style>
 :root{--passbg:#e6f4ec;--failbg:#fde8e6;--blockbg:#fdf0dc;--bg:#fbfaf8;--fg:#1d1d1b;--muted:#6b6a66;--line:#e4e2dc;--card:#fff;--accent:#0b6e4f;--warn:#a35a00;--bad:#b42318;--chip:#f1efea}
@@ -247,8 +252,10 @@ drawHead();
 document.getElementById("head").onclick=e=>{const k=e.target.dataset.k;if(!k)return;sortDir=k===sortKey?-sortDir:(num(k)?-1:1);sortKey=k;page=0;render()};
 ["q","state","ftype","fcheck","noexempt","fweb"].forEach(id=>document.getElementById(id).addEventListener(id==="noexempt"?"change":"input",()=>{page=0;if(id==="noexempt")fillTypes();render()}));
 const XCOLS=["ccn","name","cms_name","pos_name","facility_type","exempt_note","address","city","state","zip","beds","system","txt_check","txt_check_reason","hpt_txt_domain","hpt_txt_url","hpt_txt_access_issue","confidence","match_status","location_name","source_page_url","mrf_url","mrf_format","mrf_size_mb","mrf_last_modified","mrf_http_status","mrf_check_method","contact_name","contact_email","ein","ein_990","npi","npis","npi_source","owners","public_parent"];
+// A cell that starts with = + - @ (after any spaces), a tab or a CR can run as a formula in Excel or Sheets; a leading ' makes it text (OWASP: CSV injection). A cell with ; is quoted too, because Excel in many locales splits on ;.
+const csvCell=v=>{v=String(v??"");if(/^[\t\r]|^\s*[=+\-@]/.test(v))v="'"+v;return /[",;\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 document.getElementById("export").onclick=()=>{
-  const q=v=>{v=String(v??"");return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const q=csvCell;
   const out=[XCOLS.join(",")];
   for(const h of lastF){const fs=h.files.length?h.files:[h];for(const x of fs)out.push(XCOLS.map(k=>q(["location_name","source_page_url","mrf_url","mrf_format","mrf_size_mb","mrf_last_modified","mrf_http_status","mrf_check_method","contact_name","contact_email","match_status","confidence","ein","npi"].includes(k)&&h.files.length?x[k]:h[k])).join(","))}
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+out.join("\r\n")],{type:"text/csv"}));

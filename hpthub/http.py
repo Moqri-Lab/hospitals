@@ -10,7 +10,7 @@ from urllib3.util.retry import Retry
 
 USER_AGENT = (
     "hpt-hub/0.1 (open hospital price transparency research registry; "
-    "+https://github.com/moqri/hpt-hub)"
+    "+https://github.com/Moqri-Lab/hospitals)"
 )
 
 
