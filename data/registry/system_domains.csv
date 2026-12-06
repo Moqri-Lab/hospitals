@@ -20,8 +20,8 @@ pattern,domains,system
 \bnyp\b|\bnew york-presbyterian\b,nyp.org,NewYork-Presbyterian
 \bmount sinai\b(?!.*\b(FL|IL)\b),mountsinai.org,Mount Sinai
 \bnyu langone\b|\blong island community hospital\b,nyulangone.org,NYU Langone
-\bbellevue hospital\b|\bkings county hospital\b|\bqueens hospital center\b|\belmhurst hospital\b|\bjacobi medical\b|\blincoln medical\b|\bwoodhull\b|\bmetropolitan hospital center\b|\bsouth brooklyn health\b,nychealthandhospitals.org,NYC Health + Hospitals
-\bcleveland clinic\b|\bhillcrest hospital\b.*\bOH\b|\bfairview hospital\b|\bakron general\b|\bmarymount hospital\b|\bsouthwest general\b,clevelandclinic.org my.clevelandclinic.org,Cleveland Clinic
+\bbellevue hospital\b.*\bNY$|\bkings county hospital\b|\bqueens hospital center\b|\belmhurst hospital\b|\bjacobi medical\b|\blincoln medical\b.*\bNY$|\bwoodhull\b|\bmetropolitan hospital center\b|\bsouth brooklyn health\b,nychealthandhospitals.org,NYC Health + Hospitals
+\bcleveland clinic\b|\bhillcrest hospital\b.*\bOH\b|\bfairview hospital\b.*\bOH$|\bakron general\b|\bmarymount hospital\b|\bsouthwest general\b,clevelandclinic.org my.clevelandclinic.org,Cleveland Clinic
 \bmayo clinic\b,mayoclinic.org,Mayo Clinic
 \bbaylor\b|\bbaylor scott\b,bswhealth.com,Baylor Scott & White
 \btexas health\b,texashealth.org,Texas Health Resources
@@ -175,7 +175,7 @@ pattern,domains,system
 \bsanford\b,sanfordhealth.org,Sanford
 \bavera\b,avera.org,Avera
 \bessentia\b,essentiahealth.org,Essentia
-\bfairview\b|\bm health\b,mhealthfairview.org,M Health Fairview
+\bfairview\b.*\bMN$|\bm health\b,mhealthfairview.org,M Health Fairview
 \bnorth memorial\b,northmemorial.com,North Memorial
 \bhennepin\b,hennepinhealthcare.org,Hennepin Healthcare
 \bcentracare\b,centracare.com,CentraCare
@@ -234,7 +234,7 @@ pattern,domains,system
 \busa health\b,usahealthsystem.com,USA Health
 \beast alabama\b,eamc.org,EAMC
 \bsoutheast health\b,southeasthealth.org,Southeast Health
-\bjackson hospital\b,jackson.org,Jackson Hospital
+\bjackson hospital\b.*\bAL$,jackson.org,Jackson Hospital
 \bchildren'?s hospital of alabama\b,childrensal.org,Children's of Alabama
 \bst\.? vincent'?s (birmingham|east)\b,ascension.org,Ascension AL
 \buniversity of mississippi\b,umc.edu,UMMC
@@ -301,7 +301,8 @@ pattern,domains,system
 \bevergreenhealth\b,evergreenhealth.com,EvergreenHealth
 \bvalley medical center\b.*\bWA\b,valleymed.org,Valley Medical
 \bsanta clara valley\b,scvmc.scvh.org hhs.sccgov.org,Santa Clara Valley Healthcare
-\bhighland hospital\b,alamedahealthsystem.org,Alameda Health System
+\bhighland hospital\b.*\bCA$,alamedahealthsystem.org,Alameda Health System
+\bhighland hospital\b.*\bNY$,urmc.rochester.edu,UR Medicine
 \barrowhead regional\b,arrowheadregional.org,ARMC
 \briverside university health\b,ruhealth.org,RUHS
 \briverside community hospital\b|\blos robles\b|\bgood samaritan hospital\b.*\bCA\b|\bwest hills\b,hcahealthcare.com,HCA Far West
@@ -348,7 +349,7 @@ pattern,domains,system
 \blake health\b,lakehealth.org,Lake Health
 \bparma community\b,parmahospital.org uhhospitals.org,UH Parma
 \bmercy medical center\b.*\bOH\b|\bmercy regional medical center\b.*\bOH\b,cantonmercy.org mercy.com,Mercy OH
-\bmarion general\b,ohiohealth.com,OhioHealth
+\bmarion general\b.*\bOH$,ohiohealth.com,OhioHealth
 \bparkview\b(?!.*\bCO\b),parkview.com,Parkview
 \bparkview medical center\b.*\bCO\b,parkviewmc.com,Parkview Pueblo
 \bcommunity hospital\b.*\bIN\b,ecommunity.com,Community Health Network
@@ -410,7 +411,7 @@ pattern,domains,system
 \bfrye regional\b,fryemedctr.com,Frye
 \bsoutheastern regional\b,unchealthsoutheastern.org unchealthcare.org,UNC Health Southeastern
 \bcarolina ?east\b,carolinaeasthealth.com,CarolinaEast
-\bwilson medical\b,wilsonmedical.com,Wilson Medical
+\bwilson medical\b.*\bNC$,wilsonmedical.com,Wilson Medical
 \bmcleod\b,mcleodhealth.org,McLeod
 \blexington medical\b,lexmed.com,Lexington Medical Center
 \bspartanburg\b,spartanburgregional.com,Spartanburg Regional

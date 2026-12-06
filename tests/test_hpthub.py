@@ -1,6 +1,6 @@
 import pandas as pd
 
-from hpthub import hpttxt
+from hpthub import hpttxt, registry
 from hpthub.discover import access_issue, match, mrf_format, name_score
 
 
@@ -245,3 +245,38 @@ def test_decode_falls_back_to_windows_1252():
     assert _decode("Sainte–Marie,01\n".encode("cp1252")) == "Sainte–Marie,01\n"
     assert _decode("Café\n".encode("utf-8")) == "Café\n"
     assert _decode("\ufeffPRVDR_NUM\n".encode("utf-8")) == "PRVDR_NUM\n"
+
+
+def test_system_rules_do_not_cross_states():
+    """Name-only system rules must not send a same-name hospital in another state to that
+    system's website (e.g. Highland Hospital, Rochester NY -> Alameda Health System, CA)."""
+    rules = registry.load_system_rules()
+
+    def rule_domains(name, state):
+        return next((d for rx, d, _ in rules if rx.search(f"{name} {state}")), "")
+
+    home = [("Highland Hospital", "CA", "alamedahealthsystem.org"),
+            ("Highland Hospital", "NY", "urmc.rochester.edu"),
+            ("Marion General Hospital", "OH", "ohiohealth.com"),
+            ("Bellevue Hospital Center", "NY", "nychealthandhospitals.org"),
+            ("Lincoln Medical & Mental Health Center", "NY", "nychealthandhospitals.org"),
+            ("Fairview Hospital", "OH", "my.clevelandclinic.org"),
+            ("Jackson Hospital & Clinic Inc", "AL", "jackson.org"),
+            ("Wilson Medical Center", "NC", "wilsonmedical.com"),
+            ("M Health Fairview Southdale Hospital", "MN", "mhealthfairview.org")]
+    for name, state, dom in home:
+        assert dom in rule_domains(name, state).split(), (name, state)
+    away = [("Highland Hospital", "NY", "alamedahealthsystem.org"),
+            ("Highland Hospital", "WV", "alamedahealthsystem.org"),
+            ("Marion General Hospital", "IN", "ohiohealth.com"),
+            ("Marion General Hospital", "MS", "ohiohealth.com"),
+            ("Bellevue Hospital", "OH", "nychealthandhospitals.org"),
+            ("Lincoln Medical Center", "TN", "nychealthandhospitals.org"),
+            ("Honor Health John C. Lincoln Medical Center", "AZ", "nychealthandhospitals.org"),
+            ("Fairview Hospital", "MA", "my.clevelandclinic.org"),
+            ("Fairview Hospital", "MA", "mhealthfairview.org"),
+            ("Redington Fairview General Hospital", "ME", "mhealthfairview.org"),
+            ("Jackson Hospital", "FL", "jackson.org"),
+            ("Wilson Medical Center", "KS", "wilsonmedical.com")]
+    for name, state, dom in away:
+        assert dom not in rule_domains(name, state).split(), (name, state)
