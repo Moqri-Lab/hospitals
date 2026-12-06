@@ -180,6 +180,16 @@ POS_OWNERSHIP = {
 }
 
 
+def title_case(s: str) -> str:
+    """str.title() without its apostrophe and Mc errors: "CHILDREN'S" gives "Children's", "MCMILLAN" gives "McMillan".
+
+    str.title() starts a new word after every apostrophe (https://docs.python.org/3/library/stdtypes.html#str.title).
+    A name needs three or more letters after "Mc", so an acronym such as MCH or MCG stays as it is."""
+    s = s.strip().title()
+    s = re.sub(r"(?<=[A-Za-z])(['\u2019])S\b", r"\1s", s)
+    return re.sub(r"\bMc([a-z])(?=[a-z]{2,}\b)", lambda m: "Mc" + m.group(1).upper(), s)
+
+
 def load_cms(cms_dir: Path = CMS_DIR) -> pd.DataFrame:
     """Every active hospital in the CMS Provider of Services file, named from Hospital General Information.
 
@@ -217,7 +227,7 @@ def load_cms(cms_dir: Path = CMS_DIR) -> pd.DataFrame:
                          "beds": r.BED_CNT, "pos_name": r.FAC_NAME, "source": "cms-pos"})
     df = pd.DataFrame(rows)
     for c in ("name", "address", "city", "pos_name"):
-        df[c] = df[c].str.strip().str.title()
+        df[c] = df[c].map(title_case)
     return df
 
 
