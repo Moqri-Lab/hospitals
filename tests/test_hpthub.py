@@ -143,6 +143,22 @@ def test_txt_check():
     assert run(match_status="no-domain", mrf_url="", hpt_txt_domain="") == "unknown"
 
 
+def test_pass_needs_a_price_file_link():
+    from hpthub.site import confidence, txt_check
+
+    def check(*rows):
+        g = pd.DataFrame(rows)
+        g["confidence"] = [confidence(r)[0] for _, r in g.iterrows()]
+        return txt_check(g)
+
+    # An entry that names the hospital but gives no price-file link is not a pass. The link may
+    # have been lost when reading the file, so the result is "unknown", not "fail".
+    result, reason = check(_row(mrf_url="", mrf_http_status=""))
+    assert result == "unknown" and "price-file link" in reason
+    # One row with a link is enough
+    assert check(_row(mrf_url="", mrf_http_status=""), _row(mrf_url="https://h.org/b.csv"))[0] == "pass"
+
+
 def test_utf16_cms_hpt_txt():
     from hpthub import http, hpttxt
     t = "location-name: A\r\nsource-page-url: https://a\r\nmrf-url: https://a/x.csv\r\ncontact-name: B\r\ncontact-email: b@a\r\n"

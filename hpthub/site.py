@@ -208,10 +208,10 @@ def txt_check(g: pd.DataFrame, dead: set[str] = frozenset()) -> tuple[str, str]:
 
     Only checks that a machine-readable cms-hpt.txt is publicly reachable at the
     website root and lists this hospital; it says nothing about price-file content.
-    pass: a live cms-hpt.txt lists the hospital (confidence >= 60)
+    pass: a live cms-hpt.txt lists the hospital (confidence >= 60) with a price-file link
     blocked: the site refused automated access (the file may still open in a browser)
     fail: no cms-hpt.txt at the website root, or its file does not list the hospital
-    unknown: no website known, uncertain match, or a network problem on our side
+    unknown: no website known, uncertain match, no usable price-file link in the entry, or a network problem on our side
     """
     r = g.iloc[0]
     st = set(g["match_status"])
@@ -245,6 +245,8 @@ def txt_check(g: pd.DataFrame, dead: set[str] = frozenset()) -> tuple[str, str]:
         return "unknown", (f"price file link answered HTTP {codes[0]} to a HEAD request; it is an API link that may "
                            "only answer downloads, which this catalog never makes")
     if matched and src in ("live", "") and not iss and conf >= 60:
+        if not len(files):  # the entry may have been misread, so this is not a pass and not a fail
+            return "unknown", f"listed in {dom}/cms-hpt.txt, but its entry has no usable price-file link"
         return "pass", f"listed in {dom}/cms-hpt.txt"
     bad_access = iss.startswith(("refused", "rate-limited", "returned a web page"))
     no_txt = "no-hpt-txt" in st or iss.startswith("no cms-hpt.txt")
