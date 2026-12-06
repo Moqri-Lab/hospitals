@@ -19,7 +19,9 @@ and BOMs / CRLF / stray HTML are tolerated or flagged.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field, asdict
+from urllib.parse import urlsplit
 
 KNOWN_KEYS = ("location-name", "source-page-url", "mrf-url", "contact-name", "contact-email")
 REQUIRED_KEYS = ("location-name", "source-page-url", "mrf-url", "contact-name", "contact-email")
@@ -41,6 +43,65 @@ _KEY_ALIASES = {
 }
 
 _LINE_RE = re.compile(r"^\s*([A-Za-z_\- ]{2,40}?)\s*[:=]\s*(.*?)\s*$")
+
+
+_LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+# a host (two or more labels, ASCII or punycode) with an optional port and an optional path, query or fragment
+_SCHEMELESS = re.compile(
+    rf"(?:{_LABEL}\.)+(?P<tld>[a-z]{{2,24}}|xn--[a-z0-9-]{{1,59}})(?::(?P<port>\d{{1,5}}))?(?P<rest>[/?#]\S*)?",
+    re.I | re.A,
+)
+_MISTYPED_SCHEME = re.compile(r"(https?):/{0,2}(?=\w)(.*)", re.I | re.S | re.A)
+# a bare "readme.md" or "prices.csv" is a file name, not a website
+_FILE_EXTENSIONS = frozenset({
+    "csv", "json", "zip", "xlsx", "xlsm", "xls", "xml", "txt", "gz", "pdf", "doc", "docx", "htm", "html", "md",
+    "aspx", "ashx", "asp", "jsp", "cfm", "php",
+})
+
+
+def _is_host_and_path(value: str) -> bool:
+    m = _SCHEMELESS.fullmatch(value)
+    if not m:
+        return False
+    if m.group("port") and not 1 <= int(m.group("port")) <= 65535:
+        return False
+    rest = m.group("rest") or ""
+    return rest.startswith("/") or m.group("tld").lower() not in _FILE_EXTENSIONS
+
+
+def _has_host(url: str) -> bool:
+    try:
+        return bool(urlsplit(url).hostname)
+    except ValueError:  # e.g. an unbalanced [ in the host
+        return False
+
+
+def _web_url(value: str, key: str, issues: list[str]) -> str:
+    """Return a link the website can safely render, or "".
+
+    Only http(s) links come out. A host with a path (``www.a.org/prices``) gets ``https://``,
+    ``https:www.a.org`` is repaired, and everything else (``javascript:``, ``data:``, relative paths,
+    control characters, a bare ``https://``) is dropped, because the site renders these as links."""
+    if not value:
+        return value
+    if any(unicodedata.category(c) in ("Cc", "Cf") for c in value):  # control and invisible formatting characters
+        issues.append(f"{key} contains control characters; dropped {value[:80]!r}")
+        return ""
+    scheme, sep, _ = value.partition("://")
+    if sep and scheme.lower() in ("http", "https"):
+        if _has_host(value):
+            return value
+        issues.append(f"{key} has no host; dropped {value[:80]!r}")
+        return ""
+    mistyped = _MISTYPED_SCHEME.fullmatch(value)
+    if mistyped and _is_host_and_path(mistyped.group(2)):
+        issues.append(f"{key} had a malformed scheme; repaired")
+        return f"{mistyped.group(1).lower()}://{mistyped.group(2)}"
+    if _is_host_and_path(value):
+        issues.append(f"{key} had no scheme; https:// assumed")
+        return "https://" + value
+    issues.append(f"{key} is not an http(s) link; dropped {value[:80]!r}")
+    return ""
 
 
 @dataclass
@@ -99,8 +160,8 @@ def parse(text: str) -> HptFile:
             for k in REQUIRED_KEYS:
                 if not cur.get(k):
                     e.issues.append(f"missing {k}")
-            if e.mrf_url and not e.mrf_url.lower().startswith(("http://", "https://")):
-                e.issues.append("mrf-url is not an absolute http(s) URL")
+            e.source_page_url = _web_url(e.source_page_url, "source-page-url", e.issues)
+            e.mrf_url = _web_url(e.mrf_url, "mrf-url", e.issues)
             entries.append(e)
         cur.clear()
 

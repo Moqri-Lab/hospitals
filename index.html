@@ -122,6 +122,7 @@ function nameCase(s){s=String(s||"").replace(/\s+/g," ").trim().replace(/^\d[\d-
     return k.charAt(0).toUpperCase()+k.slice(1)})}
 let EXEMPT={},FAC={},lastF=[],rows=[],hosps=[],sortKey="state",sortDir=1,page=0;const PAGE=100;
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const web=u=>/^https?:\/\//i.test(u||"")?u:"";  // links come from the hospitals' own files: only http(s) may become an href
 const num=k=>k==="beds"||k==="n_files"||k==="n_campuses"||k==="confidence";
 // CCN link: the hospital's Medicare Care Compare profile (hospital, inpatient rehab or LTCH), when CMS lists one.
 const CC_LABEL={"hospital":"Medicare Care Compare hospital profile","inpatient-rehabilitation":"Medicare Care Compare inpatient rehabilitation profile","long-term-care-hospital":"Medicare Care Compare long-term care hospital profile"};
@@ -166,7 +167,7 @@ function cell(r,k){const v=r[k]??"";
     const legal="CMS requires hospitals to post cms-hpt.txt at their website root so price files can be found automatically (45 CFR 180.50(d)(6)); price files must be machine-readable and accessible without barriers (45 CFR 180.50(d)(3)).";
     let out=link;
     if(iss)out+=`<span class="t small no" title="${esc(legal)}">${esc(iss)}</span>`;
-    if(src.startsWith("Internet Archive")||src.startsWith("Common Crawl"))out+=`<span class="t small low">read from <a href="${esc(r.hpt_txt_url)}">${esc(src.replace(/^(Internet Archive|Common Crawl)/,"$1 copy of"))}</a></span>`;
+    if(src.startsWith("Internet Archive")||src.startsWith("Common Crawl"))out+=`<span class="t small low">read from <a href="${esc(web(r.hpt_txt_url))}">${esc(src.replace(/^(Internet Archive|Common Crawl)/,"$1 copy of"))}</a></span>`;
     else if(src==="saved copy")out+=`<span class="t small low" title="Copy saved from a browser, committed to data/discovery/hpt_txt_snapshots/.">read from saved copy</span>`;
     else if(!iss&&m==="no-domain")out+=`<span class="t small no">website unknown</span>`;
     else if(!iss&&m==="no-hpt-txt")out+=`<span class="t small no">no cms-hpt.txt</span>`;
@@ -178,7 +179,7 @@ function cell(r,k){const v=r[k]??"";
       const code=String(x.mrf_http_status||"").split(".")[0];
       const viaGet=/^GET/.test(x.mrf_check_method||"");
       const meta=[code&&!/^2/.test(code)?`<span class="${code==="404"||code==="410"?"no":"low"}" title="Response to an HTTP HEAD request for the price file${viaGet?" and to a first-byte GET":""}">link returns HTTP ${esc(code)}</span>`:"",viaGet&&/^2/.test(code)?`<span class="small" title="This server refuses HEAD requests, so the file was checked with a GET for its first byte only, closed after the headers">checked by GET</span>`:"",x.mrf_format?`<span class="chip">${esc(x.mrf_format)}</span>`:"",x.mrf_size_mb?`<span style="white-space:nowrap">${esc(x.mrf_size_mb)} MB</span>`:"",x.mrf_last_modified?`<span style="white-space:nowrap">${esc(x.mrf_last_modified)}</span>`:""].filter(Boolean).join(" · ");
-      const links=[x.source_page_url?`<a href="${esc(x.source_page_url)}" title="${esc(x.source_page_url)}">source page</a>`:"",`<a href="${esc(x.mrf_url)}" title="${esc(f||x.mrf_url)}\n${esc(x.mrf_url)}">price file</a>`].filter(Boolean).join(" · ");
+      const links=[web(x.source_page_url)?`<a href="${esc(x.source_page_url)}" title="${esc(x.source_page_url)}">source page</a>`:"",web(x.mrf_url)?`<a href="${esc(x.mrf_url)}" title="${esc(f||x.mrf_url)}\n${esc(x.mrf_url)}">price file</a>`:`<span class="small" title="${esc(x.mrf_url)}">price file link unusable</span>`].filter(Boolean).join(" · ");
       return `<div class="file">${nm}<div class="small">${links}${meta?" · "+meta:""}</div></div>`};
     const head=F.slice(0,2).map(one).join("");
     return head+(F.length>2?`<details class="locs"><summary>+${F.length-2} more price file${F.length>3?"s":""}</summary>${F.slice(2).map(one).join("")}</details>`:"")}
