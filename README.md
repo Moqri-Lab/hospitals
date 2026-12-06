@@ -11,7 +11,8 @@ For each CMS-certified hospital, the catalog lists:
 - **Every field of its `cms-hpt.txt`**: location name, source page URL,
   price-file (MRF) URL, contact name and contact email
 - **Price-file metadata**: format, size, last-modified date and HTTP status,
-  taken from an HTTP `HEAD` request
+  taken from an HTTP `HEAD` request, and the date the hospital writes in the
+  file itself (`last_updated_on`), read from its first 16 KB
 
 **A complete, curated list of every CMS hospital**, its website and its
 `cms-hpt.txt`, with a direct link to each price file and its format, size and
@@ -35,7 +36,7 @@ files they need.
 | Names, addresses, type and ownership (where listed) | CMS Hospital General Information, data.cms.gov dataset `xubh-q36u`, July 2026 release. It leaves out rehab, long-term acute care and the 11 cancer hospitals, so it is used only to clean up names. | [dataset](https://data.cms.gov/provider-data/dataset/xubh-q36u) · [dictionary](https://data.cms.gov/provider-data/sites/default/files/data_dictionaries/hospital/HOSPITAL_Data_Dictionary.pdf) |
 | Price-file links, locations, contacts | Each hospital's own `cms-hpt.txt` (required by CMS since 2025) | [45 CFR 180](https://www.ecfr.gov/current/title-45/subtitle-A/subchapter-E/part-180) · [CMS HPT](https://www.cms.gov/priorities/key-initiatives/hospital-price-transparency) · [CMS spec](https://github.com/CMSgov/hospital-price-transparency) |
 | cms-hpt.txt when the live site refuses automated access | Latest public archive copy: [Internet Archive](https://web.archive.org) or [Common Crawl](https://commoncrawl.org), dated and linked in the catalog (`hpt_txt_source`, `hpt_txt_url`); bot protection is never bypassed. The refusal itself is recorded in `hpt_txt_access_issue` (CMS requires the file for automated discovery, 45 CFR 180.50). | — |
-| Price-file format, size, date | HTTP `HEAD` of each price-file URL (no download) | — |
+| Price-file format, size, date | HTTP `HEAD` of each price-file URL (no download); `last_updated_on` from the file's first 16 KB | — |
 | Website leads (candidates only, verified live) | Health-system name rules; official websites (P856) from Wikidata (CC0); hospital `website` tags from OpenStreetMap (© OpenStreetMap contributors, ODbL); hostnames from DoltHub/TPAFS transparency-data (CC BY-SA 4.0) and nathansutton/hospital-price-transparency (Apache-2.0) | [rules](data/registry/system_domains.csv) · [Wikidata](https://www.wikidata.org) · [matches](data/registry/wikidata_hospitals.csv) · [OpenStreetMap](https://www.openstreetmap.org/copyright) · [OSM matches](data/registry/osm_hospitals.csv) · [inferred](data/registry/inferred_websites.csv) · [TPAFS](https://github.com/TPAFS/transparency-data) · [nathansutton](https://github.com/nathansutton/hospital-price-transparency) |
 
 **Beds are per CCN.** CMS reports beds for each certification number, and one

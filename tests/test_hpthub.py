@@ -106,6 +106,115 @@ def test_mrf_format_uses_server_filename():
     assert mrf_format("https://x.org/f.ashx", "", "", "https://cdn.x.org/a/b.csv") == "csv"
 
 
+def test_last_updated_on_from_first_bytes():
+    import codecs
+
+    from hpthub.discover import last_updated_on
+
+    attest = ('"To the best of its knowledge and belief, this hospital has included all applicable '
+              'standard charge information in accordance with the requirements of 45 CFR 180.50, '
+              'and the information encoded is true, accurate, and complete as of the date in the file."')
+    csv_v3 = ("hospital_name,last_updated_on,version,location_name,hospital_address,"
+              f"license_number|NY,type_2_npi,{attest},attester_name\n"
+              "Highland Hospital,2026-07-01,3.0.0,Highland Hospital,\"1000 South Ave, Rochester, NY\","
+              "12345,1234567890,true,Jane Doe\n"
+              "description,code|1,code|1|type,setting,standard_charge|gross\n"
+              "MRI brain,70551,CPT,outpatient,2500.00\n")
+    assert last_updated_on(csv_v3.encode()) == "2026-07-01"
+    # byte-order mark, Windows line ends, padded header names, US-style date kept as written
+    assert last_updated_on(codecs.BOM_UTF8 + b"hospital_name, Last_Updated_On ,version\r\n"
+                           b"A,01/15/2026,2.0.0\r\n") == "01/15/2026"
+    # an empty line between the header row and the values (seen in a real file)
+    assert last_updated_on(b"hospital_name,last_updated_on,version,,,\r\n\r\nA,4/20/2026,3.0.0,,,\r\n") == "4/20/2026"
+    js = '{"hospital_name": "A", "last_updated_on" : "2026-06-30", "version": "3.0.0", "standard_charge_information": ['
+    assert last_updated_on(js.encode()) == "2026-06-30"
+    # byte-order mark, and the 16 KB cut falls in the middle of a two-byte character
+    assert last_updated_on(codecs.BOM_UTF8 + js.encode() + "Café".encode("utf-8")[:-1]) == "2026-06-30"
+    assert last_updated_on(b'{"hospital_name": "A", "standard_charge_information": [{"description": "x"') == ""
+    assert last_updated_on(b"PK\x03\x04" + b"\x00" * 50) == ""  # ZIP or xlsx
+    assert last_updated_on(b"\x1f\x8b\x08" + b"\x00" * 50) == ""  # gzip
+    assert last_updated_on(b"<!DOCTYPE html><html><body>Not found</body></html>") == ""
+    assert last_updated_on(b"description,code|1,setting\nMRI,70551,outpatient\n") == ""  # no date column
+    assert last_updated_on(b"hospital_name,last_updated_on,version") == ""  # header row only
+    assert last_updated_on(b"") == ""
+
+
+def test_head_mrf_reads_date_from_first_16_kb_only():
+    from hpthub import discover
+
+    head_row = b"hospital_name,last_updated_on,version\nA Hospital,2026-07-01,3.0.0\n"
+    body = head_row + b"x" * 1_000_000
+
+    class Resp:
+        def __init__(self, status, headers):
+            self.status_code, self.headers, self.url = status, headers, "https://h.org/a.csv"
+            self.sent = 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def iter_content(self, chunk_size=1):
+            # a server that ignores Range and starts sending the whole file
+            for i in range(0, len(body), chunk_size):
+                self.sent += chunk_size
+                yield body[i:i + chunk_size]
+
+    class Session:
+        def __init__(self, head_status=200):
+            self.head_status, self.gets = head_status, []
+
+        def head(self, url, allow_redirects=True, timeout=None):
+            return Resp(self.head_status, {"Content-Type": "text/csv", "Content-Length": "1000070",
+                                           "Last-Modified": "Mon, 30 Nov 2026 10:00:00 GMT"})
+
+        def get(self, url, allow_redirects=True, timeout=None, stream=False, headers=None):
+            r = Resp(200, {})  # ignores Range: answers 200 and starts sending the whole file
+            self.gets.append((headers, r))
+            return r
+
+    s = Session()
+    rec = discover.head_mrf(s, "https://h.org/a.csv")
+    assert rec["mrf_last_updated_on"] == "2026-07-01"
+    assert rec["mrf_last_modified"] == "Mon, 30 Nov 2026 10:00:00 GMT"  # the server's date is kept
+    (headers, r), = s.gets
+    assert headers == {"Range": "bytes=0-16383"}
+    assert r.sent <= discover.HEADER_BYTES + 4096  # stopped reading after 16 KB
+
+    s = Session(head_status=405)  # HEAD refused (Box, some API gateways): first-byte check, then the date
+    rec = discover.head_mrf(s, "https://h.org/a.csv")
+    assert [h for h, _ in s.gets] == [{"Range": "bytes=0-0"}, {"Range": "bytes=0-16383"}]
+    assert rec["mrf_last_updated_on"] == "2026-07-01"
+
+    s = Session()  # HEAD works but the GET for the first 16 KB fails: keep the HEAD result
+    s.get = lambda *a, **k: Resp(403, {})
+    rec = discover.head_mrf(s, "https://h.org/a.csv")
+    assert rec["mrf_http_status"] == 200 and rec["mrf_last_updated_on"] == "" and rec["mrf_error"] == ""
+
+    s = Session(head_status=404)  # a broken link: no read beyond the existing first-byte check
+    calls = []
+    s.get = lambda *a, **k: calls.append(k.get("headers")) or Resp(404, {})
+    rec = discover.head_mrf(s, "https://h.org/a.csv")
+    assert calls == [{"Range": "bytes=0-0"}]
+    assert rec["mrf_last_updated_on"] == ""
+
+    s = Session()  # a ZIP file: its first bytes can't give the date, so it gets no extra read
+    rec = discover.head_mrf(s, "https://h.org/prices.zip")
+    assert s.gets == [] and rec["mrf_http_status"] == 200 and rec["mrf_last_updated_on"] == ""
+
+    import requests
+
+    s = Session()  # the 16 KB read times out: keep the HEAD result, with no error recorded
+    s.get = lambda *a, **k: (_ for _ in ()).throw(requests.ReadTimeout("slow"))
+    rec = discover.head_mrf(s, "https://h.org/a.csv")
+    assert rec["mrf_http_status"] == 200 and rec["mrf_last_updated_on"] == "" and rec["mrf_error"] == ""
+
+    s = Session()  # a slow server: reading stops at the time limit even before 16 KB
+    assert len(discover.read_header(s, "https://h.org/a.csv", max_seconds=-1)) == 4096
+
+
 def _row(**kw):
     base = dict(ccn="1", match_status="matched", match_score="0.9", hpt_txt_domain="h.org", hpt_txt_source="live",
                 hpt_txt_access_issue="", mrf_url="https://h.org/a.csv", mrf_http_status="200.0",

@@ -3,8 +3,12 @@ the listed locations back to registry hospitals (CCNs)."""
 
 from __future__ import annotations
 
+import codecs
+import csv
 import datetime as dt
+import io
 import re
+import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from difflib import SequenceMatcher
@@ -427,13 +431,63 @@ def plausible_size(n, content_type: str = "") -> bool:
 REFUSES_HEAD = (400, 403, 404, 405, 501)
 
 
+HEADER_BYTES = 16_384
+HEADER_SECONDS = 60
+NO_HEADER_FORMATS = ("zip", "xlsx", "xls", "gzip")  # last_updated_on can't be read from their first bytes
+
+
+def read_header(sess, url: str, n: int = HEADER_BYTES, max_seconds: float = HEADER_SECONDS) -> bytes:
+    """The first n bytes of a price file, from one Range request. Reading stops after n bytes
+    even when a server ignores Range and starts sending the whole file, and after max_seconds
+    in all (timeout=30 only limits the wait for each piece, so a slow server could hold a worker)."""
+    buf = b""
+    deadline = time.monotonic() + max_seconds
+    with sess.get(url, allow_redirects=True, timeout=30, stream=True,
+                  headers={"Range": f"bytes=0-{n - 1}"}) as g:
+        if g.status_code >= 400:
+            return b""
+        for chunk in g.iter_content(chunk_size=4096):
+            buf += chunk
+            if len(buf) >= n or time.monotonic() > deadline:
+                break
+    return buf[:n]
+
+
+def last_updated_on(head: bytes) -> str:
+    """The last_updated_on date a price file gives for itself (CMS template v2 and v3), as written:
+    from the second row of a CSV file (blank rows skipped), or the last_updated_on field of a JSON
+    file. Empty when it is not in these bytes: ZIP, Excel and gzip files, other layouts, or JSON
+    with the field further down."""
+    if not head or head[:2] in (b"PK", b"\x1f\x8b"):  # ZIP or Excel (xlsx), gzip
+        return ""
+    # drop a UTF-8 byte-order mark first: if the 16 KB cut splits a character, decode_text
+    # falls back to cp1252, which would turn the mark into three stray letters
+    text = http.decode_text(head.removeprefix(codecs.BOM_UTF8)).lstrip(" \t\r\n")
+    if text[:1] in ("{", "["):
+        m = re.search(r'"last_updated_on"\s*:\s*"([^"]{1,40})"', text)
+        return m.group(1).strip() if m else ""
+    try:
+        # some files have an empty line between the header row and the values
+        rows = (r for r in csv.reader(io.StringIO(text)) if any(c.strip() for c in r))
+        names, values = next(rows), next(rows)
+    except (StopIteration, csv.Error):
+        return ""
+    names = [c.strip().lower() for c in names]
+    if "last_updated_on" not in names:
+        return ""
+    i = names.index("last_updated_on")
+    value = values[i].strip() if i < len(values) else ""
+    return value if len(value) <= 40 else ""
+
+
 def head_mrf(sess, url: str) -> dict:
     """Metadata for an MRF URL via HTTP HEAD. Where a server refuses HEAD, a GET for the first
-    byte, closed after the headers, is used instead and marked in mrf_check_method. The price data
-    itself is never downloaded."""
+    byte, closed after the headers, is used instead and marked in mrf_check_method. For links
+    that work, the file's own last_updated_on is read from its first 16 KB (read_header); no
+    prices are kept, and the file is never downloaded in full."""
     rec = {"mrf_url": url, "mrf_http_status": None, "mrf_content_type": "", "mrf_bytes": None,
-           "mrf_last_modified": "", "mrf_final_url": "", "mrf_filename": "", "mrf_error": "",
-           "mrf_check_method": ""}
+           "mrf_last_modified": "", "mrf_last_updated_on": "", "mrf_final_url": "", "mrf_filename": "",
+           "mrf_error": "", "mrf_check_method": ""}
     try:
         r = sess.head(url, allow_redirects=True, timeout=30)
         rec["mrf_check_method"] = "HEAD"
@@ -463,6 +517,13 @@ def head_mrf(sess, url: str) -> dict:
             rec["mrf_bytes"] = None
     except Exception as e:  # noqa: BLE001
         rec["mrf_error"] = f"{type(e).__name__}: {str(e)[:150]}"
+        return rec
+    fmt = mrf_format(url, rec["mrf_content_type"], rec["mrf_filename"], rec["mrf_final_url"])
+    if rec["mrf_http_status"] is not None and rec["mrf_http_status"] < 400 and fmt not in NO_HEADER_FORMATS:
+        try:
+            rec["mrf_last_updated_on"] = last_updated_on(read_header(sess, url))
+        except Exception:  # noqa: BLE001
+            pass  # the date is optional: keep the HEAD result
     return rec
 
 
@@ -488,7 +549,7 @@ def mrf_format(url: str, content_type: str = "", filename: str = "", final_url: 
 
 
 HEAD_COLS = ("mrf_http_status", "mrf_content_type", "mrf_bytes", "mrf_last_modified",
-             "mrf_final_url", "mrf_filename", "mrf_error", "mrf_check_method")
+             "mrf_last_updated_on", "mrf_final_url", "mrf_filename", "mrf_error", "mrf_check_method")
 
 
 def _formats(m: pd.DataFrame) -> pd.DataFrame:
@@ -499,7 +560,7 @@ def _formats(m: pd.DataFrame) -> pd.DataFrame:
 
 
 def add_head(m: pd.DataFrame) -> pd.DataFrame:
-    """Step 2: HTTP HEAD every price-file link (no download)."""
+    """Step 2: HTTP HEAD every price-file link, plus its first 16 KB for last_updated_on."""
     m = m.drop(columns=[c for c in (*HEAD_COLS, "mrf_format") if c in m.columns])
     urls = sorted({u for u in m["mrf_url"] if isinstance(u, str) and u.startswith("http")})
     if urls:
