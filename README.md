@@ -120,3 +120,21 @@ To fix a missing or wrong hospital website, add a row `ccn,domains` to
 `data/registry/domains.csv` and open a PR. The next crawl verifies it.
 
 Code is MIT-licensed. CMS data is public domain.
+
+### Domain registry validation
+
+Run the following command to check the domain registry
+for potential data quality issues:
+
+    python scripts/validate_domains.py
+
+The script checks for duplicate CCNs, invalid CCN
+formatting, missing domains, missing source information,
+and unmatched hospital identifiers.
+
+Structural problems are reported as errors. Unmatched
+CCNs and missing source information are reported as
+warnings requiring further review.
+
+The script does not modify registry data and requires
+no additional Python dependencies.
