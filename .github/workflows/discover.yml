@@ -67,9 +67,11 @@ jobs:
         run: python scripts/find_websites.py --workers 64 --minutes 40 && python -m hpthub registry
       - name: Step 1 of 2, read every cms-hpt.txt
         if: ${{ !inputs.prices_only }}
-        run: python -m hpthub discover --stage txt --limit "${{ inputs.limit || '7000' }}" --workers "${{ inputs.workers || '32' }}"
+        run: python -m hpthub discover --stage txt --limit "$LIMIT" --workers "$WORKERS"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LIMIT: ${{ inputs.limit || '7000' }}
+          WORKERS: ${{ inputs.workers || '32' }}
       - run: python -m hpthub site
         if: ${{ !inputs.prices_only }}
       - name: Publish step 1 (cms-hpt.txt results; price-file details from the previous crawl)
@@ -82,9 +84,10 @@ jobs:
           git diff --cached --quiet || git commit -m "data: discovery run $(date -u +%F), cms-hpt.txt files"
           git pull --rebase -X theirs origin main && git push
       - name: Step 2 of 2, check every price-file link (HTTP HEAD; first-byte GET where HEAD is refused)
-        run: python -m hpthub discover --stage prices --workers "${{ inputs.workers || '32' }}"
+        run: python -m hpthub discover --stage prices --workers "$WORKERS"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WORKERS: ${{ inputs.workers || '32' }}
       - run: python -m hpthub site
       - name: Commit results
         run: |

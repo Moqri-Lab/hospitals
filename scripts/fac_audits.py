@@ -14,12 +14,16 @@ from __future__ import annotations
 
 import csv
 import os
+import sys
 import time
 from pathlib import Path
 
 import requests
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from hpthub.guard import check_not_smaller  # noqa: E402
+
 OUT = ROOT / "data" / "registry" / "fac_audits.csv"
 API = "https://api.fac.gov/general"
 UA = {"User-Agent": "hpt-hub/0.1 (open hospital price transparency research registry; "
@@ -52,6 +56,7 @@ def main() -> None:
         print(f"batch {i}: {len(best)} EINs with an audit so far (remaining quota "
               f"{r.headers.get('X-RateLimit-Remaining')})", flush=True)
         time.sleep(2)
+    check_not_smaller(OUT, len(best))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with OUT.open("w", newline="") as f:
         w = csv.writer(f)

@@ -14,11 +14,15 @@ from __future__ import annotations
 
 import csv
 import io
+import sys
 from pathlib import Path
 
 import requests
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from hpthub.guard import check_not_smaller  # noqa: E402
+
 XW = ROOT / "data" / "ccn_ein.csv"
 OUT = ROOT / "data" / "registry" / "exempt_eins.csv"
 BASE = "https://www.irs.gov/pub/irs-soi"
@@ -48,6 +52,7 @@ def main() -> None:
                 found[e] = tuple(row.get(k, "").strip() for k in
                                  ("NAME", "SUBSECTION", "FILING_REQ_CD", "ASSET_AMT", "INCOME_AMT", "REVENUE_AMT"))
         print(f"{f}: {n} organizations, {len(found)} of {len(want)} hospital EINs found so far", flush=True)
+    check_not_smaller(OUT, len(found))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with OUT.open("w", newline="") as fh:
         w = csv.writer(fh)

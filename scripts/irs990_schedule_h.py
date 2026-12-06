@@ -25,6 +25,9 @@ from pathlib import Path
 import requests
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from hpthub.guard import check_not_smaller  # noqa: E402
+
 OUT = ROOT / "data" / "registry" / "irs990_hospital_facilities.csv"
 BASE = "https://apps.irs.gov/pub/epostcard/990/xml"
 UA = {"User-Agent": "hpt-hub/0.1 (open hospital price transparency research registry; "
@@ -94,6 +97,7 @@ def main(years: list[str]) -> None:
                             rows[ein] = (period, fac)
                         n += 1
                 print(f"  {batch}: {n} returns with Schedule H facilities ({len(rows)} EINs so far)", flush=True)
+    check_not_smaller(OUT, sum(len(v[1]) for v in rows.values()))
     cols = ["ein", "filer_name", "tax_period_end", "facility_name", "facility_name2", "address", "city", "state", "zip"]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with OUT.open("w", newline="") as f:

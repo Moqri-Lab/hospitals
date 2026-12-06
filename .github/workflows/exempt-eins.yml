@@ -20,9 +20,12 @@ jobs:
       - run: pip install requests
       - run: python scripts/exempt_eins.py
       - name: Spot-check ProPublica pages
+        env:
+          SAMPLE: ${{ inputs.sample }}
         run: |
           UA="hpt-hub/0.1 (+https://github.com/Moqri-Lab/hospitals)"
-          for e in ${{ inputs.sample }}; do
+          for e in $SAMPLE; do
+            case "$e" in ""|*[!0-9]*) echo "skipping $e: not digits"; continue;; esac
             for id in "$e" "$((10#$e))"; do
               curl -sS -o page.html -A "$UA" --max-time 60 -w "$id -> %{http_code} %{redirect_url}\n" "https://projects.propublica.org/nonprofits/organizations/$id" || true
               grep -o "<title>[^<]*</title>" page.html | head -1 || true

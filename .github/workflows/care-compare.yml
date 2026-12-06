@@ -20,9 +20,11 @@ jobs:
       - run: pip install requests
       - run: python scripts/care_compare_ccns.py
       - name: Spot-check pages
+        env:
+          SAMPLE: ${{ inputs.sample }}
         run: |
           UA="hpt-hub/0.1 (+https://github.com/Moqri-Lab/hospitals)"
-          for p in ${{ inputs.sample }}; do
+          for p in $SAMPLE; do
             u="https://www.medicare.gov/care-compare/details/$p"
             curl -sS -o /dev/null -A "$UA" --max-time 60 -w "$p -> %{http_code} %{redirect_url}\n" "$u" || true
             curl -sSL -o page.html -A "$UA" --max-time 60 -w "  followed -> %{http_code} %{url_effective}\n" "$u" || true

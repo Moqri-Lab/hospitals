@@ -18,8 +18,11 @@ jobs:
         with:
           fetch-depth: 0
       - name: Move prod to ${{ inputs.ref }}
+        env:
+          REF: ${{ inputs.ref }}
         run: |
-          sha=$(git rev-parse "origin/${{ inputs.ref }}" 2>/dev/null || git rev-parse "${{ inputs.ref }}")
+          sha=$(git rev-parse --verify --quiet "origin/$REF^{commit}" || git rev-parse --verify "$REF^{commit}")
+          test -n "$sha" || { echo "no commit found for $REF"; exit 1; }
           git push --force origin "$sha:refs/heads/prod"
           echo "prod -> $sha"
   publish:
