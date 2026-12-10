@@ -45,7 +45,7 @@ def _date(v: str) -> str:
 
 def _mb(v: str) -> str:
     try:
-        return f"{int(float(v)) / 1e6:.1f}" if v not in ("", None) else ""
+        return f"{int(float(v)) / 1e6:.6f}" if v not in ("", None) else ""
     except ValueError:
         return ""
 

@@ -459,3 +459,47 @@ def test_no_rule_is_permanently_shadowed():
 def test_the_shadowed_rule_check_does_not_depend_on_the_working_folder(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     test_no_rule_is_permanently_shadowed()
+
+def test_mb_preserves_small_file_sizes():
+    from hpthub.site import _mb
+
+    assert _mb("8786") == "0.008786"
+    assert _mb("49200") == "0.049200"
+    assert _mb("125000") == "0.125000"
+    assert _mb("1000000") == "1.000000"
+    assert _mb("1") == "0.000001"
+
+
+def test_mb_handles_missing_and_invalid_sizes():
+    from hpthub.site import _mb
+
+    assert _mb("") == ""
+    assert _mb(None) == ""
+    assert _mb("invalid") == ""
+
+
+def test_price_totals_preserves_small_file_contributions():
+    import pandas as pd
+    from hpthub.site import _mb, price_totals
+
+    catalog = pd.DataFrame([
+        {
+            "ccn": "024001",
+            "mrf_url": "https://example.org/prices.csv",
+            "mrf_format": "csv",
+            "mrf_size_mb": _mb("22000"),
+        },
+        {
+            "ccn": "024002",
+            "mrf_url": "https://example.org/prices.csv",
+            "mrf_format": "csv",
+            "mrf_size_mb": _mb("22000"),
+        },
+    ])
+
+    totals = price_totals(catalog)
+
+    assert totals["price_files"] == 1
+    assert totals["hospitals_with_files"] == 2
+    assert totals["sized_files"] == 1
+    assert totals["est_prices"] == 100
