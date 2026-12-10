@@ -94,3 +94,22 @@ def test_every_ccn_in_the_registry_files_has_a_valid_shape():
         with open(root / "data" / "registry" / name, encoding="utf-8-sig") as f:
             bad = [r["ccn"] for r in csv.DictReader(f) if not CCN_PATTERN.fullmatch(r["ccn"])]
         assert bad == [], name
+
+
+def test_domain_registry_has_no_unmatched_ccns():
+    root = Path(__file__).resolve().parents[1]
+
+    with open(root / "data/registry/domains.csv", encoding="utf-8-sig") as f:
+        domains = list(csv.DictReader(f))
+
+    with open(root / "data/registry/hospitals.csv", encoding="utf-8-sig") as f:
+        hospitals = list(csv.DictReader(f))
+
+    errors, warnings = validate_domains(domains, hospitals)
+
+    unmatched = [
+        warning for warning in warnings
+        if warning.startswith("CCN not in hospital registry:")
+    ]
+
+    assert not unmatched, "\n".join(unmatched)
