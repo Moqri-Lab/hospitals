@@ -33,6 +33,7 @@ _KEY_ALIASES = {
     "location_name": "location-name",
     "locationname": "location-name",
     "location": "location-name",
+    "hospital_location_name": "location-name",
     "source_page_url": "source-page-url",
     "sourcepageurl": "source-page-url",
     "source-page": "source-page-url",
@@ -166,7 +167,8 @@ def _fields(line: str) -> list[tuple[str, str]]:
 
 
 def _norm_key(raw: str) -> str | None:
-    k = raw.strip().lower().replace(" ", "-")
+    # any run of spaces, hyphens and underscores between the words counts as one hyphen ("contact -name")
+    k = re.sub(r"[\s_-]+", "-", raw.strip().lower())
     if k in KNOWN_KEYS:
         return k
     return _KEY_ALIASES.get(k) or _KEY_ALIASES.get(k.replace("-", "_"))

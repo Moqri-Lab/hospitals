@@ -290,3 +290,32 @@ def test_a_one_line_entry_with_an_unknown_key_spelling_does_not_raise():
     f = hpttxt.parse(text)
     assert [(e.location_name, e.mrf_url, e.contact_name, e.contact_email) for e in f.entries] == [
         ("A; source pageurl: https://a.org/p", "https://a.org/x.csv", "B", "b@a.org")]
+
+
+def test_hospital_location_name_is_read_as_the_location_name():
+    # one live file writes the first key this way; its location name used to come out blank
+    text = ("hospital-location-name: A Hospital\nsource-page-url: https://a.org/p\nmrf-url: https://a.org/a.csv\n"
+            "contact-name: B\ncontact-email: b@a.org\n")
+    got, f = parsed(text)
+    assert got == [("A Hospital", "https://a.org/p", "https://a.org/a.csv", "B", "b@a.org")]
+    assert f.issues == [] and f.entries[0].issues == []
+
+
+def test_a_key_with_a_space_before_its_hyphen_is_still_that_key():
+    # one live file writes "contact -name"; its contact name used to be dropped
+    for key in ("contact -name", "contact - name", "Contact_-Name", "contact  name"):
+        text = (f"location-name: A Hospital\nsource-page-url: https://a.org/p\nmrf-url: https://a.org/a.csv\n"
+                f"{key}: B\ncontact-email: b@a.org\n")
+        got, f = parsed(text)
+        assert got == [("A Hospital", "https://a.org/p", "https://a.org/a.csv", "B", "b@a.org")], key
+        assert f.issues == [], key
+
+
+def test_spellings_that_were_already_read_still_are():
+    for key, field in (("location_name", 0), ("Location Name", 0), ("locationname", 0), ("location", 0),
+                       ("source_page_url", 1), ("source-page", 1), ("sourcepageurl", 1),
+                       ("MRF_URL", 2), ("mrf", 2), ("mrfurl", 2),
+                       ("contact name", 3), ("contactname", 3), ("contact_email", 4), ("contactemail", 4)):
+        value = "https://a.org/x" if field in (1, 2) else "value"
+        got, f = parsed(f"{key}: {value}\n")
+        assert got[0][field] == value and f.issues == [], key
