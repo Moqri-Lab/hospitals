@@ -223,6 +223,13 @@ def _row(**kw):
     return base
 
 
+def test_manual_source_counts_same_as_claude():
+    from hpthub.site import confidence
+    manual = confidence(_row(web_system_rule="", web_wikidata="", web_manual="h.org"))
+    claude = confidence(_row(web_system_rule="", web_wikidata="", web_claude="h.org"))
+    assert manual == claude
+
+
 def test_confidence_levels():
     from hpthub.site import confidence
     v, lvl = confidence(_row())
