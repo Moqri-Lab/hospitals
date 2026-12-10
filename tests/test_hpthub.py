@@ -214,6 +214,12 @@ def test_head_mrf_reads_date_from_first_16_kb_only():
     s = Session()  # a slow server: reading stops at the time limit even before 16 KB
     assert len(discover.read_header(s, "https://h.org/a.csv", max_seconds=-1)) == 4096
 
+    s = Session()  # an unverifiable certificate: record why, instead of leaving every field blank
+    s.head = lambda *a, **k: (_ for _ in ()).throw(requests.exceptions.SSLError("certificate verify failed"))
+    rec = discover.head_mrf(s, "https://h.org/a.csv")
+    assert rec["mrf_access_issue"] == "TLS certificate error"
+    assert rec["mrf_http_status"] is None and rec["mrf_check_method"] == ""
+
 
 def _row(**kw):
     base = dict(ccn="1", match_status="matched", match_score="0.9", hpt_txt_domain="h.org", hpt_txt_source="live",

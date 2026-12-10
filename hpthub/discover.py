@@ -490,7 +490,7 @@ def head_mrf(sess, url: str) -> dict:
     prices are kept, and the file is never downloaded in full."""
     rec = {"mrf_url": url, "mrf_http_status": None, "mrf_content_type": "", "mrf_bytes": None,
            "mrf_last_modified": "", "mrf_last_updated_on": "", "mrf_final_url": "", "mrf_filename": "",
-           "mrf_error": "", "mrf_check_method": ""}
+           "mrf_error": "", "mrf_check_method": "", "mrf_access_issue": ""}
     try:
         r = sess.head(url, allow_redirects=True, timeout=30)
         rec["mrf_check_method"] = "HEAD"
@@ -520,6 +520,7 @@ def head_mrf(sess, url: str) -> dict:
             rec["mrf_bytes"] = None
     except Exception as e:  # noqa: BLE001
         rec["mrf_error"] = f"{type(e).__name__}: {str(e)[:150]}"
+        rec["mrf_access_issue"] = access_issue(rec["mrf_http_status"], rec["mrf_error"])
         return rec
     fmt = mrf_format(url, rec["mrf_content_type"], rec["mrf_filename"], rec["mrf_final_url"])
     if rec["mrf_http_status"] is not None and rec["mrf_http_status"] < 400 and fmt not in NO_HEADER_FORMATS:
@@ -566,7 +567,8 @@ def mrf_format(url: str, content_type: str = "", filename: str = "", final_url: 
 
 
 HEAD_COLS = ("mrf_http_status", "mrf_content_type", "mrf_bytes", "mrf_last_modified",
-             "mrf_last_updated_on", "mrf_final_url", "mrf_filename", "mrf_error", "mrf_check_method")
+             "mrf_last_updated_on", "mrf_final_url", "mrf_filename", "mrf_error", "mrf_check_method",
+             "mrf_access_issue")
 
 
 def _formats(m: pd.DataFrame) -> pd.DataFrame:
