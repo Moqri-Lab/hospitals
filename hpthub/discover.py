@@ -200,6 +200,17 @@ def archived_copy(sess, domain: str):
     return None
 
 
+def parse_safely(text: str) -> hpttxt.HptFile:
+    """hpttxt.parse(), with an error inside the parser recorded as a fatal issue of this one file.
+
+    fetch_domain() runs in crawl()'s worker threads and crawl() reads every result without a try,
+    so an exception from the parser would stop the whole run. It now costs one website instead."""
+    try:
+        return hpttxt.parse(text)
+    except Exception as e:  # noqa: BLE001
+        return hpttxt.HptFile([], [f"fatal: parser error ({type(e).__name__}: {e})"[:200]])
+
+
 def fetch_domain(sess, domain: str, archive: bool = False) -> dict:
     """Fetch cms-hpt.txt from the domain root, trying both the bare and www. host.
 
@@ -239,7 +250,7 @@ def fetch_domain(sess, domain: str, archive: bool = False) -> dict:
         rec["bytes"] = len(f.body)
     entries = []
     if f.status == 200 and f.body:
-        parsed = hpttxt.parse(http.decode_text(f.body))
+        parsed = parse_safely(http.decode_text(f.body))
         rec["parse_issues"] = "; ".join(parsed.issues)
         rec["n_entries"] = len(parsed.entries)
         rec["found"] = parsed.ok
@@ -660,7 +671,7 @@ def archive_pass(reg: pd.DataFrame, dom_df: pd.DataFrame, ent_df: pd.DataFrame,
     for d, alt in res.items():
         if not alt:
             continue
-        parsed = hpttxt.parse(http.decode_text(alt[2]))
+        parsed = parse_safely(http.decode_text(alt[2]))
         i = dom_df.index[dom_df["domain"] == d][0]
         dom_df.loc[i, ["source", "url", "bytes", "n_entries", "parse_issues", "found"]] = [
             alt[0], alt[1], len(alt[2]), len(parsed.entries), "; ".join(parsed.issues), parsed.ok]
