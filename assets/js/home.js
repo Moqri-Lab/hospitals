@@ -60,8 +60,8 @@ function renderKpis(totals, generated) {
     <div class="kpi"><dt>Covered by the rule</dt><dd>${fmt(n.covered)}</dd><small>${fmt(n.exempt)} exempt (federal, some state psychiatric)</small></div>
     <div class="kpi"><dt><i class="dot ok"></i>Compliant</dt><dd>${share("pass").toFixed(1)}%</dd>
       <div class="bar" role="img" aria-label="${fmt(n.pass)} compliant, ${fmt(n.amber)} not machine readable, ${fmt(n.fail)} not compliant"><i style="width:${share("pass")}%;background:var(--ok)"></i><i style="width:${share("amber")}%;background:var(--warn)"></i><i style="width:${share("fail")}%;background:var(--bad)"></i></div></div>
-        <div class="kpi"><dt>Price files listed</dt><dd>${fmt(totals.price_files)}</dd><small>${totals.total_gb ? `${fmt(Math.round(totals.total_gb))} GB estimated` : "Distinct links"}${totals.broken_links != null ? ` · ${fmt(totals.broken_links)} broken links excluded from estimate` : ""}</small></div>
-        <div class="kpi" title="Estimated from file sizes, assuming about 220 bytes per negotiated price in CSV, 300 in JSON and 22 in zipped files. Range: ${compact(totals.est_prices_low)} to ${compact(totals.est_prices_high)}."><dt>Negotiated prices</dt><dd>~${compact(totals.est_prices)}</dd><small>Estimate from file sizes · <a href="about.html#estimate">how</a></small></div>`;
+    <div class="kpi"><dt>Price files listed</dt><dd>${fmt(totals.price_files)}</dd><small>${totals.total_gb ? `${fmt(Math.round(totals.total_gb))} GB estimated` : "Distinct links"}${totals.broken_links != null ? ` · ${fmt(totals.broken_links)} broken links excluded from estimate` : ""}</small></div>
+    <div class="kpi" title="Estimated from file sizes, assuming about 220 bytes per negotiated price in CSV, 300 in JSON and 22 in zipped files. Range: ${compact(totals.est_prices_low)} to ${compact(totals.est_prices_high)}."><dt>Negotiated prices</dt><dd>~${compact(totals.est_prices)}</dd><small>Estimate from file sizes · <a href="about.html#estimate">how</a></small></div>`;
 }
 
 // ---------- Map and side summary ----------

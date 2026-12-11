@@ -148,13 +148,15 @@ size by the typical space one payer-specific negotiated price
 takes in the CMS template. Eligible files without a reported
 size receive the median size of their format.</p>
 
-        <p>Links returning HTTP 404 or 410 are excluded from the
-size and price estimates, except when the server-wide
-failure pattern suggests unreliable automated checks.
-These links remain in the discovered price-file count.
-HTTP 403 responses remain eligible because they may
-represent automated access restrictions rather than
-missing files.</p>
+        <p>Links with recognized file extensions returning HTTP 404
+or 410 are excluded from size and price estimates, except
+when server-wide failures suggest unreliable automated
+checks. Links without recognized file extensions remain
+eligible because some may require a browser session or
+download request. HTTP 403 responses remain eligible
+because they may represent automated access restrictions
+rather than missing files. All discovered links remain
+counted in the price-file total.</p>
         <div class="table-scroll"><table class="doc-table">
           <thead><tr><th>Format</th><th>Bytes per price (typical, range)</th></tr></thead>
           <tbody>

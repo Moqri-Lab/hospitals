@@ -170,28 +170,46 @@ BYTES_PER_PRICE = {"csv": (120, 220, 400), "json": (180, 300, 500), "zip": (12, 
 
 def price_totals(cat: pd.DataFrame) -> dict:
     """Estimate negotiated prices from file sizes, excluding
-    404/410 links outside potentially misleading servers.
+    direct file links returning 404/410 outside potentially
+    misleading servers.
+
+    API-style links remain eligible because automated checks
+    may not reflect actual download availability.
 
     Discovered links remain counted in price_files.
     Files without a reported size get the median size
     of their format.
     """
-    f = cat[cat["mrf_url"].astype(str) != ""].drop_duplicates("mrf_url")
+    discovered = cat[cat["mrf_url"].fillna("") != ""]
+    f = discovered.drop_duplicates("mrf_url")
 
     status = pd.to_numeric(
-       f.get("mrf_http_status", pd.Series("", index=f.index)),
-       errors="coerce"
+        f.get("mrf_http_status", pd.Series("", index=f.index)),
+        errors="coerce"
     )
 
     hosts = f["mrf_url"].map(
         lambda u: urlparse(u).netloc.lower()
     )
 
-    dead = dead_hosts(cat) if "mrf_http_status" in cat.columns else set()
+    dead = (
+        dead_hosts(discovered)
+        if "mrf_http_status" in discovered.columns
+        else set()
+    )
+
+    is_file = f["mrf_url"].map(
+        lambda u: bool(re.search(
+            r"\.(csv|json|zip|xlsx?|xml|txt|gz)$",
+            urlparse(u).path,
+            re.I
+        ))
+    ).astype(bool)
 
     broken = (
         status.isin([404, 410])
         & ~hosts.isin(dead)
+        & is_file
     )
 
     eligible = f[~broken]
@@ -225,9 +243,7 @@ def price_totals(cat: pd.DataFrame) -> dict:
     return {
         "price_files": int(len(f)),
         "hospitals_with_files": int(
-            cat.loc[
-                cat["mrf_url"].astype(str) != "", "ccn"
-            ].nunique()
+            discovered["ccn"].nunique()
         ),
         "sized_files": int(
             pd.to_numeric(

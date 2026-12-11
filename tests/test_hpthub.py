@@ -577,3 +577,68 @@ def test_price_totals_counts_broken_urls_once():
     assert totals["hospitals_with_files"] == 2
     assert totals["broken_links"] == 1
     assert totals["est_prices"] == 0
+
+
+def test_price_totals_retains_api_style_links():
+    import pandas as pd
+    from hpthub.site import price_totals
+
+    catalog = pd.DataFrame([
+        {
+            "ccn": "010001",
+            "mrf_url": "https://example.org/valid.csv",
+            "mrf_format": "csv",
+            "mrf_size_mb": "22",
+            "mrf_http_status": "200",
+        },
+        {
+            "ccn": "010002",
+            "mrf_url": "https://example.org/api/download?id=123",
+            "mrf_format": "csv",
+            "mrf_size_mb": "",
+            "mrf_http_status": "404",
+        },
+        {
+            "ccn": "010003",
+            "mrf_url": "https://example.org/api/download?id=456",
+            "mrf_format": "csv",
+            "mrf_size_mb": "",
+            "mrf_http_status": "410",
+        },
+    ])
+
+    totals = price_totals(catalog)
+
+    assert totals["broken_links"] == 0
+    assert totals["price_files"] == 3
+    assert totals["hospitals_with_files"] == 3
+    assert totals["est_prices"] == 300000
+
+
+def test_price_totals_ignores_missing_urls():
+    import pandas as pd
+    from hpthub.site import price_totals
+
+    catalog = pd.DataFrame([
+        {
+            "ccn": "010001",
+            "mrf_url": float("nan"),
+            "mrf_format": "",
+            "mrf_size_mb": "",
+            "mrf_http_status": "",
+        },
+        {
+            "ccn": "010002",
+            "mrf_url": "",
+            "mrf_format": "",
+            "mrf_size_mb": "",
+            "mrf_http_status": "",
+        },
+    ])
+
+    totals = price_totals(catalog)
+
+    assert totals["price_files"] == 0
+    assert totals["hospitals_with_files"] == 0
+    assert totals["broken_links"] == 0
+    assert totals["est_prices"] == 0
