@@ -225,23 +225,21 @@ def _row(**kw):
 
 def test_manual_source_counts_same_as_claude():
     from hpthub.site import confidence
-    manual = confidence(_row(web_system_rule="", web_wikidata="", web_manual="h.org"))
-    claude = confidence(_row(web_system_rule="", web_wikidata="", web_claude="h.org"))
+    manual = confidence(_row(web_wikidata="", web_manual="h.org"))
+    claude = confidence(_row(web_wikidata="", web_claude="h.org"))
     assert manual == claude
 
 
 def test_manual_override_rows_land_in_web_manual_not_web_claude():
-    """The three rows #56 reported (054122/054125/054124, the dsh.ca.gov/
-    countyofsb.org/humboldtgov.org example) must come back through web_manual,
-    not web_claude: per_source() in registry.py has to route a source=manual
-    override there instead of into web_claude's default bucket."""
+    """Every source=manual override in domains.csv (#56) must come back through
+    registry.build() in web_manual, not web_claude: per_source() in registry.py
+    has to route it there instead of into web_claude's default bucket."""
     osrc = registry.load_override_sources()
-    ccns = ["054122", "054125", "054124"]
-    for ccn in ccns:
-        assert osrc.get(ccn) == "manual", ccn
-    hospitals = pd.read_csv(registry.REG_DIR / "hospitals.csv", dtype=str, keep_default_na=False)
-    rows = hospitals[hospitals["ccn"].isin(ccns)]
-    assert len(rows) == 3
+    manual_ccns = {ccn for ccn, src in osrc.items() if src == "manual"}
+    assert manual_ccns
+    built = registry.build()
+    rows = built[built["ccn"].isin(manual_ccns)]
+    assert len(rows) == len(manual_ccns)
     for _, row in rows.iterrows():
         assert row["web_manual"], row["ccn"]
         assert not row["web_claude"], row["ccn"]
