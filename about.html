@@ -141,7 +141,22 @@
 
       <section id="estimate">
         <h2><span class="n">07</span>Totals and the negotiated-price estimate</h2>
-        <p>The home page counts each distinct price-file link once. The number of negotiated prices is an <strong>estimate</strong> made from file sizes alone. It divides each file's size (from the HEAD response; files reporting no size get the median size of their format) by the typical space one payer-specific negotiated price takes in the CMS template:</p>
+        <p>The home page counts each distinct price-file link once.
+The number of negotiated prices is an <strong>estimate</strong>
+made from file sizes alone. It divides each eligible file's
+size by the typical space one payer-specific negotiated price
+takes in the CMS template. Eligible files without a reported
+size receive the median size of their format.</p>
+
+        <p>Links with recognized file extensions returning HTTP 404
+or 410 are excluded from size and price estimates, except
+when server-wide failures suggest unreliable automated
+checks. Links without recognized file extensions remain
+eligible because some may require a browser session or
+download request. HTTP 403 responses remain eligible
+because they may represent automated access restrictions
+rather than missing files. All discovered links remain
+counted in the price-file total.</p>
         <div class="table-scroll"><table class="doc-table">
           <thead><tr><th>Format</th><th>Bytes per price (typical, range)</th></tr></thead>
           <tbody>
