@@ -200,12 +200,36 @@ def archived_copy(sess, domain: str):
     return None
 
 
+PARSER_ERROR = "fatal: parser error"
+# what access_issue says when the file was fetched and our own parser failed on it
+UNREADABLE = "cms-hpt.txt could not be read (error in our parser)"
+
+
+def parse_safely(text: str) -> hpttxt.HptFile:
+    """hpttxt.parse(), with an error inside the parser recorded as a fatal issue of this one file.
+
+    fetch_domain() runs in crawl()'s worker threads and crawl() reads every result without a try,
+    so an exception from the parser would stop the whole run. It now costs one website instead.
+
+    Only the error's type is recorded. Its message can quote the file, the file can hold staff
+    names and emails, and parse_issues is published in data/discovery/domains.csv."""
+    try:
+        return hpttxt.parse(text)
+    except Exception as e:  # noqa: BLE001
+        return hpttxt.HptFile([], [f"{PARSER_ERROR} ({type(e).__name__})"])
+
+
+def parser_failed(parsed: hpttxt.HptFile) -> bool:
+    return any(i.startswith(PARSER_ERROR) for i in parsed.issues)
+
+
 def fetch_domain(sess, domain: str, archive: bool = False) -> dict:
     """Fetch cms-hpt.txt from the domain root, trying both the bare and www. host.
 
     If the live file can't be read, fall back to a committed saved copy, then to
     the Internet Archive's latest copy. The reason the live fetch failed is kept
-    in ``access_issue`` either way."""
+    in ``access_issue`` either way. A live file that was fetched but that our parser
+    failed on also gets a reason there, so it is not mistaken for a missing file."""
     hosts = _hosts(domain)
     f, url, attempts = None, "", []
     for host in hosts:
@@ -239,12 +263,16 @@ def fetch_domain(sess, domain: str, archive: bool = False) -> dict:
         rec["bytes"] = len(f.body)
     entries = []
     if f.status == 200 and f.body:
-        parsed = hpttxt.parse(http.decode_text(f.body))
+        parsed = parse_safely(http.decode_text(f.body))
         rec["parse_issues"] = "; ".join(parsed.issues)
         rec["n_entries"] = len(parsed.entries)
         rec["found"] = parsed.ok
         if parsed.ok:
             entries = [dict(domain=domain, **e.as_dict()) for e in parsed.entries]
+        elif parser_failed(parsed) and not rec["access_issue"]:
+            # The file is there and the failure is ours. Without a reason, match() would call
+            # this "no-hpt-txt" and the hospital would be reported as having no cms-hpt.txt.
+            rec["access_issue"] = UNREADABLE
     return {"domain": rec, "entries": entries}
 
 
@@ -660,7 +688,7 @@ def archive_pass(reg: pd.DataFrame, dom_df: pd.DataFrame, ent_df: pd.DataFrame,
     for d, alt in res.items():
         if not alt:
             continue
-        parsed = hpttxt.parse(http.decode_text(alt[2]))
+        parsed = parse_safely(http.decode_text(alt[2]))
         i = dom_df.index[dom_df["domain"] == d][0]
         dom_df.loc[i, ["source", "url", "bytes", "n_entries", "parse_issues", "found"]] = [
             alt[0], alt[1], len(alt[2]), len(parsed.entries), "; ".join(parsed.issues), parsed.ok]
