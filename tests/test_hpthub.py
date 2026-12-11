@@ -230,6 +230,23 @@ def test_manual_source_counts_same_as_claude():
     assert manual == claude
 
 
+def test_manual_override_rows_land_in_web_manual_not_web_claude():
+    """The three rows #56 reported (054122/054125/054124, the dsh.ca.gov/
+    countyofsb.org/humboldtgov.org example) must come back through web_manual,
+    not web_claude: per_source() in registry.py has to route a source=manual
+    override there instead of into web_claude's default bucket."""
+    osrc = registry.load_override_sources()
+    ccns = ["054122", "054125", "054124"]
+    for ccn in ccns:
+        assert osrc.get(ccn) == "manual", ccn
+    hospitals = pd.read_csv(registry.REG_DIR / "hospitals.csv", dtype=str, keep_default_na=False)
+    rows = hospitals[hospitals["ccn"].isin(ccns)]
+    assert len(rows) == 3
+    for _, row in rows.iterrows():
+        assert row["web_manual"], row["ccn"]
+        assert not row["web_claude"], row["ccn"]
+
+
 def test_confidence_levels():
     from hpthub.site import confidence
     v, lvl = confidence(_row())
