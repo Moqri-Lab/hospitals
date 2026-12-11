@@ -211,7 +211,7 @@ def txt_check(g: pd.DataFrame, dead: set[str] = frozenset()) -> tuple[str, str]:
     pass: a live cms-hpt.txt lists the hospital (confidence >= 60) with a price-file link
     blocked: the site refused automated access (the file may still open in a browser)
     fail: no cms-hpt.txt at the website root, or its file does not list the hospital
-    unknown: no website known, uncertain match, no usable price-file link in the entry, or a network problem on our side
+    unknown: no website known, uncertain match, no usable price-file link in the entry, or a network or parser problem on our side
     """
     r = g.iloc[0]
     st = set(g["match_status"])
