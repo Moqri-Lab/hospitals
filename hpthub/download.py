@@ -5,6 +5,11 @@ import csv
 from pathlib import Path
 from .http import session
 
+import gzip
+import zipfile
+import zlib
+from urllib3.exceptions import HTTPError
+
 ROOT = Path(__file__).resolve().parent.parent
 MRF_FILE = ROOT / "data" / "discovery" / "hospital_mrfs.csv"
 DOWNLOAD_DIR = Path.home() / "hospital-downloads"
@@ -128,6 +133,36 @@ def validate_partial_response(response, offset, expected_etag):
 
     return total
 
+def save_gzip(response, temporary, destination, record):
+    raw = response.raw
+    raw.decode_content = False
+
+    try:
+        with gzip.GzipFile(fileobj=raw, mode="rb") as source:
+            with temporary.open("wb") as file:
+                for chunk in iter(lambda: source.read(CHUNK_SIZE), b""):
+                    file.write(chunk)
+                    record["bytes"] = file.tell()
+
+    except (EOFError, zlib.error, HTTPError) as error:
+        raise ValueError("Incomplete or invalid gzip transfer") from error
+
+    length = response.headers.get("Content-Length")
+
+    if length is not None and raw.tell() != int(length):
+        raise ValueError("Compressed transfer size mismatch")
+
+    if not temporary.stat().st_size:
+        raise ValueError("Empty gzip payload")
+
+    if destination.suffix == ".zip" and not zipfile.is_zipfile(temporary):
+        raise ValueError("Expected a ZIP inside the gzip response")
+
+    temporary.replace(destination)
+
+    return destination
+
+
 def download_file(url, filename, record):
     DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -154,8 +189,19 @@ def download_file(url, filename, record):
             if "html" in h.get("Content-Type", "").lower():
                 raise ValueError("Received HTML instead of an MRF")
 
-            if h.get("Content-Encoding", "identity").lower() !="identity":
-                raise ValueError("Unexpected content encoding")
+            encoding = h.get("Content-Encoding", "identity").lower().strip()
+
+            if encoding != "identity":
+                etag_file.unlink(missing_ok=True)
+
+                if encoding == "gzip" and status == 200:
+                    return save_gzip(
+                        response, temporary, destination, record
+                    )
+
+                raise ValueError(
+                    f"Unsupported encoding {encoding} for HTTP {status}"
+                )
 
             if status == 206 and "Range" in headers:
                 try:
