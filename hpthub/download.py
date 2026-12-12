@@ -1,3 +1,4 @@
+import re
 import time
 import hashlib
 import csv
@@ -86,38 +87,116 @@ def is_downloaded(url, destination):
 
     return calculate_sha256(destination) == saved_hash
 
-def download_file(url, filename):
+def get_resume_headers(temporary, etag_file):
+    headers = {"Accept-Encoding": "identity"}
+
+    if temporary.exists() and etag_file.exists():
+        size = temporary.stat().st_size
+        etag = etag_file.read_text().strip()
+
+        if size > 0 and re.fullmatch(r'"[\x21\x23-\x7e\x80-\xff]+"', etag):
+            headers["Range"] = f"bytes={size}-"
+            headers["If-Range"] = etag
+
+    return headers
+
+def validate_partial_response(response, offset, expected_etag):
+    content_range = response.headers.get("Content-Range","")
+    etag = response.headers.get("Etag","")
+
+    match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", content_range)
+
+    if not match:
+        raise ValueError("Invalid Content_Range header")
+
+    start, end, total = map(int, match.groups())
+
+    if start != offset:
+        raise ValueError("Incorrect resume position")
+
+    if end != total -1 or start > end:
+        raise ValueError("Unexpected byte range")
+
+    if etag != expected_etag:
+        raise ValueError("Remote file has changed or cannot be verified")
+
+    content_length = response.headers.get("Content-Length")
+
+    if content_length is not None:
+        if int(content_length) != total - offset:
+            raise ValueError("Partial download size mismatch")
+
+    return total
+
+def download_file(url, filename, record):
     DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
     destination = DOWNLOAD_DIR / filename
-    temporary = destination.with_name(filename + ".part")
+    url_hash = hashlib.sha256(url.encode()).hexdigest()
+
+    temporary = DOWNLOAD_DIR / f"{url_hash}.part"
+    etag_file = DOWNLOAD_DIR / f"{url_hash}.etag"
+
+    headers = get_resume_headers(temporary, etag_file)
 
     with session() as client:
-        with client.get(url, stream=True, timeout=60,
-                        headers={"Accept-Encoding": "identity"}) as response:
+        with client.get(url, stream=True, timeout=60, headers=headers) as response:
+            status = response.status_code
+            record["http_status"] = status
+
+            if status == 416:
+                etag_file.unlink(missing_ok=True)
+
             response.raise_for_status()
 
-            if response.status_code !=200:
-                raise ValueError("Unexpected download response")
+            h = response.headers
 
-            if "html" in response.headers.get("Content-Type", "").lower():
-                raise ValueError("Received an HTML page instead of an MRF")
+            if "html" in h.get("Content-Type", "").lower():
+                raise ValueError("Received HTML instead of an MRF")
 
-            expected_size = response.headers.get("Content-Length")
+            if h.get("Content-Encoding", "identity").lower() !="identity":
+                raise ValueError("Unexpected content encoding")
 
-            with temporary.open("wb") as file:
+            if status == 206 and "Range" in headers:
+                try:
+                    expected_size = validate_partial_response(
+                        response, temporary.stat().st_size, headers["If-Range"]
+                    )
+                except ValueError:
+                    etag_file.unlink(missing_ok=True)
+                    raise
+
+                mode = "ab"
+
+            elif status == 200:
+                expected_size = h.get("Content-Length")
+                etag_file.unlink(missing_ok=True)
+                mode = "wb"
+
+            else:
+                raise ValueError(f"Unexpected HTTP status {status}")
+
+            with temporary.open(mode) as file:
+                if mode == "wb" and h.get("Accept-Ranges","").lower() == "bytes":
+                    etag = h.get("ETag", "")
+
+                    if re.fullmatch(r'"[\x21\x23-\x7e\x80-\xff]+"', etag):
+                        etag_file.write_text(etag)
+
                 for chunk in response.iter_content(chunk_size=CHUNK_SIZE):
-                    if chunk:
-                        file.write(chunk)
+                    file.write(chunk)
+                    record["bytes"] = file.tell()
+
     actual_size = temporary.stat().st_size
 
     if actual_size == 0:
         raise ValueError("Downloaded file is empty")
 
-    if expected_size and actual_size != int(expected_size):
-        raise ValueError("Downloaded file size does not match Content-Length")
+    if expected_size is not None and actual_size != int(expected_size):
+        raise ValueError("Downloaded file size mismatch")
 
     temporary.replace(destination)
+    etag_file.unlink(missing_ok=True)
 
     return destination
 
@@ -143,11 +222,10 @@ def download_mrf(ccn, url, filename):
 
     try:
 
-        path = download_file(url, filename)
+        path = download_file(url, filename, record)
 
         record["bytes"] = path.stat().st_size
         record["sha256"] = calculate_sha256(path)
-        record["http_status"] = 200
 
         return path
 
