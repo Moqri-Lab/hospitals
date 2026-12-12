@@ -23,7 +23,7 @@ FIELDS = [
 ]
 
 def get_mrf_urls(ccn):
-    urls = []
+    urls = {}
     
     with MRF_FILE.open(encoding="utf-8-sig", newline="") as file:
         reader = csv.DictReader(file)
@@ -38,7 +38,7 @@ def get_mrf_urls(ccn):
             url = row["mrf_url"].strip()
  
             if url and url not in urls:
-                urls.append(url)
+                urls[url] = row["mrf_format"].strip().lower()
   
     return urls
 
