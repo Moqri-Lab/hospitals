@@ -225,3 +225,15 @@ def test_cli_blocks_downloads_in_ci(mock_http, monkeypatch):
         cli.main(["download", "--ccn", "042012"])
 
     mock_http.assert_not_called()
+
+def test_reject_invalid_zip(mock_http, tmp_path):
+    mock_http.return_value = response(200, b"not a zip", {})
+
+    with pytest.raises(ValueError, match="Invalid ZIP"):
+        download.download_mrf(
+            "220119",
+            "https://example.org/a.zip",
+            "a.zip"
+        )
+
+    assert not (tmp_path / "a.zip").exists()

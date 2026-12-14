@@ -29,10 +29,10 @@ FIELDS = [
 
 def get_mrf_urls(ccn):
     urls = {}
-    
+
     with MRF_FILE.open(encoding="utf-8-sig", newline="") as file:
         reader = csv.DictReader(file)
-        
+
         for row in reader:
             if row["ccn"] != ccn:
                 continue
@@ -41,10 +41,10 @@ def get_mrf_urls(ccn):
                 continue
 
             url = row["mrf_url"].strip()
- 
+
             if url and url not in urls:
                 urls[url] = row["mrf_format"].strip().lower()
-  
+
     return urls
 
 def calculate_sha256(path):
@@ -241,6 +241,10 @@ def download_file(url, filename, record):
     if expected_size is not None and actual_size != int(expected_size):
         raise ValueError("Downloaded file size mismatch")
 
+    if destination.suffix == ".zip" and not zipfile.is_zipfile(temporary):
+        etag_file.unlink(missing_ok=True)
+        raise ValueError("Invalid ZIP archive")
+
     temporary.replace(destination)
     etag_file.unlink(missing_ok=True)
 
@@ -252,7 +256,7 @@ def download_mrf(ccn, url, filename):
     if is_downloaded(url, destination):
         print(f"Skipping verified file: {filename}")
         return destination
-    
+
     start = time.perf_counter()
 
     record = {
