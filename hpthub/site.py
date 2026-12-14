@@ -27,7 +27,7 @@ ROOT = registry.ROOT
 CATALOG_COLUMNS = [
     "ccn", "name", "pos_name", "address", "city", "state", "zip", "facility_type", "ownership", "beds", "n_campuses", "system",
     "hpt_exempt", "exempt_note", "web_claude", "web_system_rule", "web_wikidata", "wikidata_id", "web_tpafs", "web_sutton", "web_osm", "osm_id", "web_inferred", "web_llm", "hpt_txt_domain", "hpt_txt_found", "hpt_txt_source", "hpt_txt_access_issue", "location_name", "source_page_url", "mrf_url",
-    "hpt_txt_url", "mrf_format", "mrf_size_mb", "mrf_last_modified", "mrf_last_updated_on", "mrf_http_status", "mrf_check_method", "has_contact",
+    "hpt_txt_url", "mrf_format", "mrf_size_mb", "mrf_last_modified", "mrf_last_updated_on", "mrf_http_status", "mrf_check_method", "mrf_access_issue", "has_contact",
     "ein", "npi", "match_status", "match_score", "confidence", "confidence_level", "txt_check", "txt_check_reason", "checked_at",
 ]
 
@@ -45,7 +45,7 @@ def _date(v: str) -> str:
 
 def _mb(v: str) -> str:
     try:
-        return f"{int(float(v)) / 1e6:.1f}" if v not in ("", None) else ""
+        return f"{int(float(v)) / 1e6:.6f}" if v not in ("", None) else ""
     except ValueError:
         return ""
 
@@ -172,27 +172,93 @@ BYTES_PER_PRICE = {"csv": (120, 220, 400), "json": (180, 300, 500), "zip": (12, 
 
 
 def price_totals(cat: pd.DataFrame) -> dict:
-    """Total price files and an estimate of the negotiated prices in them, from the
-    file sizes reported by HTTP HEAD requests (or a first-byte GET where HEAD is refused; files are
-    never downloaded).
-    Files without a reported size get the median size of their format."""
-    f = cat[cat["mrf_url"].astype(str) != ""].drop_duplicates("mrf_url")
-    size = pd.to_numeric(f["mrf_size_mb"], errors="coerce")
-    fmt = f["mrf_format"].astype(str).str.lower()
+    """Estimate negotiated prices from file sizes, excluding
+    direct file links returning 404/410 outside potentially
+    misleading servers.
+
+    API-style links remain eligible because automated checks
+    may not reflect actual download availability.
+
+    Discovered links remain counted in price_files.
+    Files without a reported size get the median size
+    of their format.
+    """
+    discovered = cat[cat["mrf_url"].fillna("") != ""]
+    f = discovered.drop_duplicates("mrf_url")
+
+    status = pd.to_numeric(
+        f.get("mrf_http_status", pd.Series("", index=f.index)),
+        errors="coerce"
+    )
+
+    hosts = f["mrf_url"].map(
+        lambda u: urlparse(u).netloc.lower()
+    )
+
+    dead = (
+        dead_hosts(discovered)
+        if "mrf_http_status" in discovered.columns
+        else set()
+    )
+
+    is_file = f["mrf_url"].map(
+        lambda u: bool(re.search(
+            r"\.(csv|json|zip|xlsx?|xml|txt|gz)$",
+            urlparse(u).path,
+            re.I
+        ))
+    ).astype(bool)
+
+    broken = (
+        status.isin([404, 410])
+        & ~hosts.isin(dead)
+        & is_file
+    )
+
+    eligible = f[~broken]
+
+    size = pd.to_numeric(
+        eligible["mrf_size_mb"], errors="coerce"
+    )
+
+    fmt = eligible["mrf_format"].astype(str).str.lower()
+
     est = {"low": 0.0, "mid": 0.0, "high": 0.0}
     total_mb = 0.0
+
     for k, (lo, mid, hi) in BYTES_PER_PRICE.items():
         sz = size[fmt == k]
+
         if not len(sz):
             continue
-        mb = sz.fillna(sz.median() if sz.notna().any() else 0).sum()
-        total_mb += mb
-        for key, b in (("low", hi), ("mid", mid), ("high", lo)):
-            est[key] += mb * 1e6 / b
-    return {"price_files": int(len(f)), "hospitals_with_files": int(cat.loc[cat["mrf_url"].astype(str) != "", "ccn"].nunique()),
-            "sized_files": int(size.notna().sum()), "total_gb": round(total_mb / 1000, 1),
-            "est_prices_low": int(est["low"]), "est_prices": int(est["mid"]), "est_prices_high": int(est["high"])}
 
+        mb = sz.fillna(
+            sz.median() if sz.notna().any() else 0
+        ).sum()
+
+        total_mb += mb
+
+        for key, b in (
+            ("low", hi), ("mid", mid), ("high", lo)
+        ):
+            est[key] += mb * 1e6 / b
+
+    return {
+        "price_files": int(len(f)),
+        "hospitals_with_files": int(
+            discovered["ccn"].nunique()
+        ),
+        "sized_files": int(
+            pd.to_numeric(
+                f["mrf_size_mb"], errors="coerce"
+            ).notna().sum()
+        ),
+        "broken_links": int(broken.sum()),
+        "total_gb": round(total_mb / 1000, 1),
+        "est_prices_low": int(est["low"]),
+        "est_prices": int(est["mid"]),
+        "est_prices_high": int(est["high"]),
+    }
 
 _VERIFIED: set | None = None
 
@@ -406,12 +472,15 @@ def build() -> Path:
 
     crawled = cat[cat["match_status"] != ""]
     h1 = cat.drop_duplicates("ccn")
-    covered = int(((h1["hpt_exempt"] != "True") & ~h1["exempt_note"].str.startswith("possibly")).sum())
+    possibly_m = (h1["hpt_exempt"] != "True") & h1["exempt_note"].str.startswith("possibly")
+    possibly = int(possibly_m.sum())
+    covered = int(((h1["hpt_exempt"] != "True") & ~possibly_m).sum())
     lines = [
         "# Hospital Price Transparency Hub",
         "",
         f"{cat['ccn'].nunique():,} US hospitals active in the CMS Provider of Services ({covered:,} covered by the "
-        f"price transparency rule; {cat['ccn'].nunique() - covered:,} exempt), each with its website, its `cms-hpt.txt` "
+        f"price transparency rule; {cat['ccn'].nunique() - covered - possibly:,} exempt; {possibly:,} state psychiatric "
+        f"hospitals possibly exempt, not yet verified), each with its website, its `cms-hpt.txt` "
         f"and a direct link to every price file. Full table: [`data/catalog.csv`](data/catalog.csv). "
         "Sources: every active hospital in the CMS Provider of Services Q3 2026, with bed counts "
         "(`BED_CNT`, per CCN), names from CMS [Hospital General Information]"
