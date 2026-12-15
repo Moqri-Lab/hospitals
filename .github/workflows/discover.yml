@@ -75,11 +75,13 @@ jobs:
           WORKERS: ${{ inputs.workers || '32' }}
       - run: python -m hpthub site
         if: ${{ !inputs.prices_only }}
-      - name: Publish step 1 (cms-hpt.txt results; price-file details from the previous crawl)
-        if: ${{ !inputs.prices_only }}
+      - name: Configure git identity
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Publish step 1 (cms-hpt.txt results; price-file details from the previous crawl)
+        if: ${{ !inputs.prices_only }}
+        run: |
           git add data data.json CATALOG.md
           git diff --cached --quiet || git commit -m "data: discovery run $(date -u +%F), cms-hpt.txt files"
           bash scripts/push_discovery.sh
