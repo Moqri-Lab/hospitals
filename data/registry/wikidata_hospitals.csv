@@ -1,5 +1,6 @@
 ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 010029,Q91075114,East Alabama Medical Center,https://www.wikidata.org/wiki/Q91075114,https://www.eastalabamahealth.org/,0.773
+010039,Q14679186,Huntsville Hospital System,https://www.wikidata.org/wiki/Q14679186,http://www.huntsvillehospital.org/,0.953
 010092,Q30688010,DCH Regional Medical Center,https://www.wikidata.org/wiki/Q30688010,https://www.dchsystem.com/locations/dch-regional-medical-center/,1.0
 011310,Q108780004,Monroe County Hospital,https://www.wikidata.org/wiki/Q108780004,https://mchcare.com/,1.0
 011311,Q50036816,Lakeland Community Hospital,https://www.wikidata.org/wiki/Q50036816,http://lakelandcommunityhospital.com/,1.0
@@ -33,7 +34,7 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 030110,Q16967189,Abrazo West Campus,https://www.wikidata.org/wiki/Q16967189,https://www.abrazohealth.com/our-locations/abrazo-west-campus,1.0
 030115,Q30279926,Banner Estrella Medical Center,https://www.wikidata.org/wiki/Q30279926,https://www.bannerhealth.com/locations/phoenix/banner-estrella-medical-center,1.0
 030119,Q6818734,Dignity Health Mercy Gilbert Medical Center,https://www.wikidata.org/wiki/Q6818734,http://www.dignityhealth.org/mercygilbert/,0.82
-030121,Q116959473,HonorHealth Four Peaks Medical Center,https://www.wikidata.org/wiki/Q116959473,https://www.mvmedicalcenter.org https://www.honorhealth.com/locations/hospitals/four-peaks-medical-center,1.0
+030121,Q116959473,HonorHealth Four Peaks Medical Center,https://www.wikidata.org/wiki/Q116959473,https://www.honorhealth.com/locations/hospitals/four-peaks-medical-center https://www.mvmedicalcenter.org,1.0
 030122,Q119857220,Banner Gateway Medical Center,https://www.wikidata.org/wiki/Q119857220,https://www.bannerhealth.com/locations/gilbert/banner-gateway-medical-center,1.0
 030123,Q124754367,HonorHealth Scottsdale Thompson Peak Medical Center,https://www.wikidata.org/wiki/Q124754367,https://www.honorhealth.com/locations/hospitals/scottsdale-thompson-peak-medical-center,1.0
 030130,Q124630640,Banner Ironwood Medical Center,https://www.wikidata.org/wiki/Q124630640,https://www.bannerhealth.com/locations/queen-creek/banner-ironwood-medical-center,1.0
@@ -50,12 +51,6 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 033044,Q124733679,Dignity Health East Valley Rehabilitation Hospital – Gilbert,https://www.wikidata.org/wiki/Q124733679,https://www.dignityhealthevrehabgilbert.com/,0.908
 033045,Q124767513,Reunion Rehabilitation Hospital Peoria,https://www.wikidata.org/wiki/Q124767513,https://reunionrehabhospital.com/locations/peoria/,1.0
 033046,Q124726195,ClearSky Rehabilitation Hospital of Avondale,https://www.wikidata.org/wiki/Q124726195,https://clearskyhealth.com/avondale/,1.0
-033302,Q18156816,Phoenix Children's Hospital,https://www.wikidata.org/wiki/Q18156816,http://www.phoenixchildrens.org/,1.0
-034004,Q124527154,Banner Behavioral Health Hospital,https://www.wikidata.org/wiki/Q124527154,https://www.bannerhealth.com/locations/scottsdale/banner-behavioral-health-hospital,1.0
-034013,Q124711906,College Medical Center Phoenix,https://www.wikidata.org/wiki/Q124711906,https://cmcphoenix.com,1.0
-034026,Q124767687,Valley Hospital,https://www.wikidata.org/wiki/Q124767687,https://valleyhospital-phoenix.com/,1.0
-034029,Q124756247,Oasis Behavioral Health Hospital,https://www.wikidata.org/wiki/Q124756247,https://www.obhhospital.com/,1.0
-034031,Q124767429,Quail Run Behavioral Health,https://www.wikidata.org/wiki/Q124767429,https://quailrunbehavioral.com/,1.0
 040007,Q113814867,St. Vincent Infirmary Medical Center,https://www.wikidata.org/wiki/Q113814867,https://www.chistvincent.com/,0.814
 040134,Q50036506,Arkansas Heart Hospital,https://www.wikidata.org/wiki/Q50036506,https://arheart.com/,1.0
 041331,Q7116525,Ozarks Community Hospital,https://www.wikidata.org/wiki/Q7116525,http://www.ochonline.com/,0.767
@@ -171,7 +166,6 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 070018,Q12059097,Greenwich Hospital,https://www.wikidata.org/wiki/Q12059097,https://www.greenwichhospital.org/,0.75
 070020,Q30280541,Middlesex Hospital,https://www.wikidata.org/wiki/Q30280541,https://middlesexhospital.org/,1.0
 070022,Q12073283,Yale – New Haven Hospital,https://www.wikidata.org/wiki/Q12073283,http://www.ynhh.org,1.0
-070025,Q14714913,Hartford Hospital,https://www.wikidata.org/wiki/Q14714913,http://www.harthosp.org/,1.0
 070028,Q7592067,St. Vincent's Medical Center,https://www.wikidata.org/wiki/Q7592067,http://www.stvincents.org/,1.0
 070029,Q30280108,Bristol Hospital,https://www.wikidata.org/wiki/Q30280108,http://www.bristolhospital.org/,1.0
 070031,Q30254237,Griffin Hospital,https://www.wikidata.org/wiki/Q30254237,http://www.griffinhealth.org/,1.0
@@ -189,7 +183,6 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 090011,Q7971940,Washington Hospital Center,https://www.wikidata.org/wiki/Q7971940,https://www.medstarhealth.org/locations/medstar-washington-hospital-center,0.785
 090012,Q133871275,Cedar Hill Regional Medical Center,https://www.wikidata.org/wiki/Q133871275,https://cedarhillregional.com/,1.0
 093025,Q6978012,National Rehabilitation Hospital,https://www.wikidata.org/wiki/Q6978012,https://www.medstarhealth.org/locations/medstar-national-rehabilitation-hospital,0.85
-094004,Q7256225,Psychiatric Institute of Washington,https://www.wikidata.org/wiki/Q7256225,https://psychinstitute.com/,1.0
 100002,Q30280046,Bethesda Hospital East,https://www.wikidata.org/wiki/Q30280046,http://www.bethesdaweb.com/about-us,1.0
 100006,Q7103171,Orlando Regional Medical Center,https://www.wikidata.org/wiki/Q7103171,https://www.orlandohealth.com/facilities/orlando-regional-medical-center,0.847
 100007,Q3145309,AdventHealth Orlando,https://www.wikidata.org/wiki/Q3145309,https://www.adventhealth.com/hospital/adventhealth-orlando,1.0
@@ -252,7 +245,7 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 110132,Q135079349,Memorial Hospital & Manor,https://www.wikidata.org/wiki/Q135079349,https://www.mh-m.org/,0.976
 110161,Q7059745,Northside Hospital Atlanta,https://www.wikidata.org/wiki/Q7059745,https://www.northside.com/,0.77
 110168,Q7306130,AdventHealth Redmond,https://www.wikidata.org/wiki/Q7306130,https://www.adventhealth.com/hospital/adventhealth-redmond,1.0
-110177,Q5287550,Doctors Hospital,https://www.wikidata.org/wiki/Q5287550,http://doctors-hospital.net/ https://careers.hcahealthcare.com/pages/doctors-hospital-of-augusta,1.0
+110177,Q5287550,Doctors Hospital,https://www.wikidata.org/wiki/Q5287550,https://careers.hcahealthcare.com/pages/doctors-hospital-of-augusta http://doctors-hospital.net/,1.0
 110184,Q7981075,WellStar Douglas Hospital,https://www.wikidata.org/wiki/Q7981075,http://www.wellstar.org/locations/pages/wellstar-douglas-hospital.aspx,0.914
 110191,Q7191514,Piedmont Henry Hospital,https://www.wikidata.org/wiki/Q7191514,http://www.piedmont.org/locations/piedmont-henry/phh-home,1.0
 110229,Q7191530,Piedmont Newnan Hospital,https://www.wikidata.org/wiki/Q7191530,http://www.piedmontnewnan.org/,1.0
@@ -301,7 +294,7 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 140191,Q6031854,Ingalls Memorial Hospital,https://www.wikidata.org/wiki/Q6031854,http://www.Ingalls.org,1.0
 140200,Q43896653,Elmhurst Memorial Hospital,https://www.wikidata.org/wiki/Q43896653,https://www.eehealth.org/ways-to-give/emh-foundation/about,1.0
 140206,Q60775326,Humboldt Park Health,https://www.wikidata.org/wiki/Q60775326,https://www.hph.care/,1.0
-140208,Q30254232,Advocate Christ Medical Center,https://www.wikidata.org/wiki/Q30254232,http://www.advocatehealth.com/cmc/,0.961
+140208,Q97355774,Advocate Christ Medical Center,https://www.wikidata.org/wiki/Q97355774,https://www.advocatehealth.com/cmc,0.961
 140209,Q43895422,Carle Health Methodist Hospital,https://www.wikidata.org/wiki/Q43895422,https://carle.org/locations/carle-health-methodist-hospital,1.0
 140233,Q7073002,OSF Saint Anthony Medical Center,https://www.wikidata.org/wiki/Q7073002,http://www.osfhealth.com/,0.805
 140251,Q97845664,Community First Medical Center,https://www.wikidata.org/wiki/Q97845664,https://www.cfmedicalcenter.com/,1.0
@@ -322,6 +315,7 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 150002,Q87932279,Methodist Hospitals,https://www.wikidata.org/wiki/Q87932279,http://www.methodisthospitals.org,1.0
 150006,Q30287846,La Porte Hospital,https://www.wikidata.org/wiki/Q30287846,https://www.nwhealthlaporte.com/,0.755
 150008,Q87932431,St. Catherine Hospital,https://www.wikidata.org/wiki/Q87932431,http://www.stcatherinehospital.org,1.0
+150011,Q30293438,Marion General Hospital,https://www.wikidata.org/wiki/Q30293438,https://www.marionhealth.com/,1.0
 150012,Q87932106,Saint Joseph Regional Medical Center,https://www.wikidata.org/wiki/Q87932106,https://www.sjmed.com/location/saint-joseph-health-system-mishawaka-medical-center,1.0
 150015,Q16993765,Franciscan St Anthony Health – Michigan City,https://www.wikidata.org/wiki/Q16993765,http://www.franciscanalliance.org/hospitals/michigancity/Pages/default.aspx,0.867
 150017,Q6705724,Lutheran Hospital of Indiana,https://www.wikidata.org/wiki/Q6705724,https://www.lutheranhospital.com/,1.0
@@ -336,7 +330,7 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 150059,Q19723433,Riverview Health,https://www.wikidata.org/wiki/Q19723433,http://www.riverview.org/,1.0
 150061,Q87932204,Daviess Community Hospital,https://www.wikidata.org/wiki/Q87932204,http://www.dchosp.org,1.0
 150069,Q87932566,King's Daughters' Health,https://www.wikidata.org/wiki/Q87932566,http://www.kdhmadison.org/,0.873
-150075,Q87932485,Bluffton Regional Medical Center,https://www.wikidata.org/wiki/Q87932485,http://www.blufftonregional.com https://www.blufftonregional.com,1.0
+150075,Q87932485,Bluffton Regional Medical Center,https://www.wikidata.org/wiki/Q87932485,https://www.blufftonregional.com http://www.blufftonregional.com,1.0
 150076,Q87932451,Saint Joseph's Regional Medical Center - Plymouth,https://www.wikidata.org/wiki/Q87932451,https://www.sjmed.com/location/saint-joseph-health-system-plymouth-medical-center,0.877
 150082,Q87932213,Deaconess Hospital,https://www.wikidata.org/wiki/Q87932213,https://www.deaconess.com/,1.0
 150084,Q101243466,Ascension St. Vincent Stress Center,https://www.wikidata.org/wiki/Q101243466,https://healthcare.ascension.org/Locations/Indiana/INEVA/Indianapolis-Ascension-St-Vincent-Stress-Center,0.801
@@ -421,12 +415,9 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 160083,Q16951591,MercyOne Des Moines Medical Center,https://www.wikidata.org/wiki/Q16951591,https://www.mercyone.org/desmoines/,1.0
 170014,Q135185470,AdventHealth Ottawa,https://www.wikidata.org/wiki/Q135185470,https://www.adventhealth.com/hospital/adventhealth-ottawa,1.0
 170017,Q30289055,Susan B Allen Memorial Hospital,https://www.wikidata.org/wiki/Q30289055,http://www.sbamh.com/,1.0
-170040,Q33526980,University of Kansas Medical Center,https://www.wikidata.org/wiki/Q33526980,https://www.kumc.edu,0.906
 170185,Q50037055,Saint Luke's South Hospital,https://www.wikidata.org/wiki/Q50037055,https://www.saintlukeshealthsystem.org/locations/saint-lukes-south-hospital,1.0
 170208,Q120972828,AdventHealth South Overland Park,https://www.wikidata.org/wiki/Q120972828,https://www.adventhealth.com/hospital/adventhealth-south-overland-park,1.0
-171304,Q27943262,Ashland Hospital,https://www.wikidata.org/wiki/Q27943262,https://www.kingsdaughtershealth.com/,0.878
 171308,Q38251565,Mercy Hospital Columbus,https://www.wikidata.org/wiki/Q38251565,https://www.mercy.net/practice/mercy-hospital-columbus,1.0
-171348,Q50036893,Norton Community Hospital,https://www.wikidata.org/wiki/Q50036893,https://www.mountainstateshealth.com/nch,0.806
 180009,Q6410925,King's Daughters Medical Center,https://www.wikidata.org/wiki/Q6410925,http://www.kingsdaughtershealth.com/,1.0
 180010,Q7401560,Saint Joseph Hospital,https://www.wikidata.org/wiki/Q7401560,http://www.sjhlex.org,1.0
 180087,Q48972266,Taylor Regional Hospital,https://www.wikidata.org/wiki/Q48972266,http://www.trhosp.org/,1.0
@@ -497,7 +488,7 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 230104,Q5663450,Harper University Hospital,https://www.wikidata.org/wiki/Q5663450,http://www.harperhutzel.org/,1.0
 23011F,Q97040842,Ann Arbor VA Medical Center,https://www.wikidata.org/wiki/Q97040842,https://www.va.gov/ann-arbor-health-care/locations/lieutenant-colonel-charles-s-kettles-va-medical-center/,0.889
 230141,Q6802077,McLaren Flint,https://www.wikidata.org/wiki/Q6802077,http://www.mclaren.org/flint/flint.aspx,1.0
-230165,Q30280861,Henry Ford St. John Hospital,https://www.wikidata.org/wiki/Q30280861,http://www.stjohnprovidence.org/about-sjp https://www.henryford.com/locations/st-john-hospital,0.969
+230165,Q30280861,Henry Ford St. John Hospital,https://www.wikidata.org/wiki/Q30280861,https://www.henryford.com/locations/st-john-hospital http://www.stjohnprovidence.org/about-sjp,0.969
 230264,Q30280374,Michigan Surgical Hospital,https://www.wikidata.org/wiki/Q30280374,http://www.michigansurgicalhospital.com/,0.835
 230273,Q5265994,Detroit Receiving Hospital,https://www.wikidata.org/wiki/Q5265994,http://www.drhuhc.org/,1.0
 231313,Q30287603,Harbor Beach Community Hospital,https://www.wikidata.org/wiki/Q30287603,https://www.hbch.org/,1.0
@@ -506,12 +497,12 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 233027,Q7309747,Rehabilitation Institute of Michigan,https://www.wikidata.org/wiki/Q7309747,https://www.rimrehab.org/,1.0
 233300,Q5098127,Children's Hospital of Michigan,https://www.wikidata.org/wiki/Q5098127,https://www.childrensdmc.org/,1.0
 234006,Q7195307,Pine Rest Christian Mental Health Services,https://www.wikidata.org/wiki/Q7195307,http://www.pinerest.org,1.0
-234026,Q16998070,Kalamazoo Regional Psychiatric Hospital,https://www.wikidata.org/wiki/Q16998070,https://www.michigan.gov/mdhhs/keep-mi-healthy/mentalhealth/mentalhealth/mentalillness/state-operated-hospitals/kalamazoo-psychiatric-hospital_1,1.0
 240001,Q7056084,North Memorial Medical Center,https://www.wikidata.org/wiki/Q7056084,https://northmemorial.com/location/north-memorial-health-hospital/,0.914
 240004,Q5714832,Hennepin County Medical Center,https://www.wikidata.org/wiki/Q5714832,http://www.hcmc.org/,1.0
 240010,Q2212928,Mayo Clinic Hospital — Rochester,https://www.wikidata.org/wiki/Q2212928,https://www.mayoclinic.org/patient-visitor-guide/minnesota,1.0
 240020,Q5025473,Cambridge Medical Center,https://www.wikidata.org/wiki/Q5025473,https://www.allinahealth.org/cambridge-medical-center,1.0
 24002F,Q30279805,St. Cloud VA Health Care System,https://www.wikidata.org/wiki/Q30279805,http://www.stcloud.va.gov/,0.787
+240036,Q7587630,St. Cloud Hospital,https://www.wikidata.org/wiki/Q7587630,http://www.centracare.com/locations/st-cloud-hospital/,0.76
 240038,Q7887851,United Hospital,https://www.wikidata.org/wiki/Q7887851,http://www.allinahealth.org/United-Hospital/,0.768
 240047,Q50037052,St. Luke's Hospital,https://www.wikidata.org/wiki/Q50037052,http://www.slhduluth.com/,0.818
 240053,Q30281210,Park Nicollet Methodist Hospital,https://www.wikidata.org/wiki/Q30281210,http://www.parknicollet.com/hospitalsandpartners/methodist-hospital,1.0
@@ -542,11 +533,8 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 260142,Q108861048,Fitzgibbon Hospital,https://www.wikidata.org/wiki/Q108861048,https://www.fitzgibbon.org/,1.0
 260180,Q142382759,Christian Hospital,https://www.wikidata.org/wiki/Q142382759,https://www.bjc.org/locations/christian-hospital,0.76
 260186,Q30280633,Lake Regional Hospital,https://www.wikidata.org/wiki/Q30280633,http://www.lakeregional.com/,0.908
-261316,Q98136974,Mercy Medical Center - Aurora,https://www.wikidata.org/wiki/Q98136974,https://mercymedcenter.com/,0.9
 261337,Q50036973,Missouri Baptist Sullivan Hospital,https://www.wikidata.org/wiki/Q50036973,https://www.missouribaptistsullivan.org/,1.0
-263302,Q5098162,Children's Mercy Hospital,https://www.wikidata.org/wiki/Q5098162,http://www.childrensmercy.org,1.0
 263303,Q7293232,Ranken Jordan – A Pediatric Specialty Hospital,https://www.wikidata.org/wiki/Q7293232,http://www.rankenjordan.org/,0.764
-264010,Q124647209,St. Louis Forensic Treatment Center - South,https://www.wikidata.org/wiki/Q124647209,https://dmh.mo.gov/ftc/history,0.89
 270003,Q50037076,St. Peter's Hospital,https://www.wikidata.org/wiki/Q50037076,https://www.stpetes.org/,0.759
 270057,Q50036549,Bozeman Health Deaconess Hospital,https://www.wikidata.org/wiki/Q50036549,https://www.bozemanhealth.org/About-Us.aspx,1.0
 270086,Q50036647,Great Falls Clinic,https://www.wikidata.org/wiki/Q50036647,http://www.gfclinic.com/,0.94
@@ -563,28 +551,26 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 290062,Q141559342,West Henderson Hospital,https://www.wikidata.org/wiki/Q141559342,https://westhendersonhospital.com/,1.0
 300011,Q7589334,St. Joseph Hospital,https://www.wikidata.org/wiki/Q7589334,https://stjosephhospital.com/,1.0
 300018,Q30281118,Wentworth Douglass Hospital,https://www.wikidata.org/wiki/Q30281118,https://www.wdhospital.com/wdh,1.0
-300019,Q23926534,Cheshire Medical Center,https://www.wikidata.org/wiki/Q23926534,http://www.cheshire-med.com/ https://www.cheshiremed.org/,1.0
+300019,Q23926534,Cheshire Medical Center,https://www.wikidata.org/wiki/Q23926534,https://www.cheshiremed.org/ http://www.cheshire-med.com/,1.0
 300023,Q30280144,Exeter Hospital,https://www.wikidata.org/wiki/Q30280144,http://www.exeterhospital.com/,1.0
 300029,Q50036961,Portsmouth Regional Hospital,https://www.wikidata.org/wiki/Q50036961,https://portsmouthhospital.com/,1.0
 301305,Q17511053,Alice Peck Day Hospital,https://www.wikidata.org/wiki/Q17511053,http://www.alicepeckday.org,0.951
 301309,Q50039289,Monadnock Community Hospital,https://www.wikidata.org/wiki/Q50039289,http://monadnockcommunityhospital.com/main/cmc-mch-affiliation.php,1.0
 301310,Q64773833,Androscoggin Valley Hospital,https://www.wikidata.org/wiki/Q64773833,http://www.avhnh.org/,1.0
-304000,Q135441466,New Hampshire Hospital,https://www.wikidata.org/wiki/Q135441466,https://www.dhhs.nh.gov/about-dhhs/locations-facilities/new-hampshire-hospital,1.0
-310001,Q5637237,Hackensack University Medical Center,https://www.wikidata.org/wiki/Q5637237,http://www.hackensackumc.org/ https://doctors.hackensackmeridianhealth.org/,1.0
+310001,Q5637237,Hackensack University Medical Center,https://www.wikidata.org/wiki/Q5637237,https://doctors.hackensackmeridianhealth.org/ http://www.hackensackumc.org/,1.0
 310006,Q7590338,St. Mary's Hospital,https://www.wikidata.org/wiki/Q7590338,https://smh-nj.com/,0.952
 310008,Q14705603,Holy Name Medical Center,https://www.wikidata.org/wiki/Q14705603,https://www.holyname.org/,1.0
 310009,Q5126021,Clara Maass Medical Center,https://www.wikidata.org/wiki/Q5126021,http://www.barnabashealth.org/Clara-Maass-Medical-Center.aspx,1.0
 310014,Q5167833,Cooper University Hospital,https://www.wikidata.org/wiki/Q5167833,http://www.cooperhealth.org,1.0
 310019,Q7589214,St. Joseph's Regional Medical Center,https://www.wikidata.org/wiki/Q7589214,https://www.StJosephsHealth.org,0.806
 310024,Q88109985,Robert Wood Johnson University Hospital Rahway,https://www.wikidata.org/wiki/Q88109985,https://www.rwjbh.org/rwj-university-hospital-rahway/,0.991
-310027,Q30280117,Trinitas Regional Medical Center,https://www.wikidata.org/wiki/Q30280117,http://trinitashospital.org/ https://trinitasrmc.org/,1.0
+310027,Q30280117,Trinitas Regional Medical Center,https://www.wikidata.org/wiki/Q30280117,https://trinitasrmc.org/ http://trinitashospital.org/,1.0
 310028,Q109797366,Newton Medical Center,https://www.wikidata.org/wiki/Q109797366,https://www.atlantichealth.org/locations/hospitals/newton-medical-center.html,1.0
 310029,Q17060765,Our Lady of Lourdes Medical Center,https://www.wikidata.org/wiki/Q17060765,https://www.lourdesnet.org/locations/hospitals/our-lady-of-lourdes-medical-center/,0.795
 310031,Q5248263,Deborah Heart and Lung Center,https://www.wikidata.org/wiki/Q5248263,http://www.deborah.org/,1.0
 310038,Q7351228,Robert Wood Johnson University Hospital New Brunswick,https://www.wikidata.org/wiki/Q7351228,http://www.rwjuh.edu/,0.838
 310039,Q30280595,Raritan Bay Medical Center,https://www.wikidata.org/wiki/Q30280595,https://www.rbmc.org/,1.0
 310041,Q5154814,Community Medical Center,https://www.wikidata.org/wiki/Q5154814,http://www.barnabashealth.org/Community-Medical-Center.aspx,1.0
-310045,Q60748892,Englewood Community Hospital,https://www.wikidata.org/wiki/Q60748892,http://englewoodcommhospital.com,0.903
 310047,Q7501310,Shore Medical Center,https://www.wikidata.org/wiki/Q7501310,https://shoremedicalcenter.org/,1.0
 310048,Q7559890,Robert Wood Johnson University Hospital Somerset,https://www.wikidata.org/wiki/Q7559890,https://www.rwjbh.org/rwj-university-hospital-somerset/,1.0
 310051,Q7113810,Overlook Medical Center,https://www.wikidata.org/wiki/Q7113810,http://www.atlantichealth.org/overlook/,1.0
@@ -605,7 +591,7 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 321301,Q94478080,Socorro General Hospital,https://www.wikidata.org/wiki/Q94478080,https://socorro-general-hospital.phs.org/,1.0
 330006,Q7589200,St. Joseph's Medical Center,https://www.wikidata.org/wiki/Q7589200,http://www.saintjosephs.org,1.0
 330014,Q97354861,Jamaica Hospital Medical Center,https://www.wikidata.org/wiki/Q97354861,https://jamaicahospital.org,1.0
-330023,Q29468831,Vassar Brothers Medical Center,https://www.wikidata.org/wiki/Q29468831,http://www.healthquest.org/poughkeepsie/vassar-brothers-medical-center.aspx https://patients.healthquest.org/locations/vassar-brothers-medical-center/ https://www.nuvancehealth.org/locations/vassar-brothers-medical-center,1.0
+330023,Q29468831,Vassar Brothers Medical Center,https://www.wikidata.org/wiki/Q29468831,https://www.nuvancehealth.org/locations/vassar-brothers-medical-center https://patients.healthquest.org/locations/vassar-brothers-medical-center/ http://www.healthquest.org/poughkeepsie/vassar-brothers-medical-center.aspx,1.0
 330028,Q7331030,Richmond University Medical Center,https://www.wikidata.org/wiki/Q7331030,http://rumcsi.org/Main/Home.aspx,1.0
 330057,Q30288383,St Peter's Hospital,https://www.wikidata.org/wiki/Q30288383,https://www.sphp.com/location/st-peters-hospital,1.0
 330065,Q7023671,Niagara Falls Memorial Medical Center,https://www.wikidata.org/wiki/Q7023671,http://www.nfmmc.org,1.0
@@ -617,14 +603,12 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 33011F,Q4868960,Bath VA Medical Center,https://www.wikidata.org/wiki/Q4868960,https://www.va.gov/finger-lakes-health-care/locations/bath-va-medical-center/,1.0
 330140,Q30280882,St Joseph's Hospital Health Center,https://www.wikidata.org/wiki/Q30280882,https://www.sjhsyr.org/,1.0
 330151,Q50039305,St. James Mercy Hospital,https://www.wikidata.org/wiki/Q50039305,http://www.stjamesmercy.org/,0.786
-330153,Q30280058,Ellis Hospital,https://www.wikidata.org/wiki/Q30280058,http://www.ellishospital.org/,1.0
 330160,Q7604005,Staten Island University Hospital,https://www.wikidata.org/wiki/Q7604005,http://www.siuh.edu/,1.0
 330162,Q20880712,Northern Westchester Hospital,https://www.wikidata.org/wiki/Q20880712,http://www.nwhc.net,1.0
 330164,Q5758846,Highland Hospital,https://www.wikidata.org/wiki/Q5758846,https://www.urmc.rochester.edu/highland.aspx,1.0
 330175,Q64160636,Guthrie Cortland Medical Center,https://www.wikidata.org/wiki/Q64160636,https://www.guthrie.org/location/guthrie-cortland-medical-center,0.962
 330180,Q30288496,Samaritan Hospital,https://www.wikidata.org/wiki/Q30288496,http://www.nehealth.com/Medical_Care/SAM/,1.0
 330184,Q7564711,Montefiore New Rochelle Hospital,https://www.wikidata.org/wiki/Q7564711,http://www.montefiorehealthsystem.org/landing.cfm?id=16&_ga=1.194349293.1168836750.1468557391,1.0
-330193,Q30280272,Flushing Hospital Medical Center,https://www.wikidata.org/wiki/Q30280272,http://www.flushinghospital.org/,1.0
 330194,Q6735870,Maimonides Medical Center,https://www.wikidata.org/wiki/Q6735870,https://maimo.org/,1.0
 330197,Q50039190,Canton-Potsdam Hospital,https://www.wikidata.org/wiki/Q50039190,https://www.cphospital.org/,1.0
 330202,Q1742129,Kings County Hospital Center,https://www.wikidata.org/wiki/Q1742129,http://www.nyc.gov/html/hhc/kchc/html/home/home.shtml,1.0
@@ -659,7 +643,6 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 340030,Q5312894,Duke University Hospital,https://www.wikidata.org/wiki/Q5312894,http://www.dukemedicine.org/,1.0
 340042,Q30281057,Onslow Memorial Hospital,https://www.wikidata.org/wiki/Q30281057,http://www.onslow.org/,1.0
 340053,Q7240778,Novant Health Presbyterian Medical Center,https://www.wikidata.org/wiki/Q7240778,https://www.novanthealth.org/presbyterian-medical-center.aspx,1.0
-340061,Q85811562,UNC Medical Center,https://www.wikidata.org/wiki/Q85811562,https://www.uncmedicalcenter.org/uncmc/,0.835
 340070,Q16146598,Alamance Regional Medical Center,https://www.wikidata.org/wiki/Q16146598,http://www.armc.com/,1.0
 340113,Q17514683,Carolinas Medical Center,https://www.wikidata.org/wiki/Q17514683,http://www.carolinashealthcare.org/cmc,0.761
 340114,Q7319213,Rex Hospital,https://www.wikidata.org/wiki/Q7319213,http://www.rexhealth.com/rh/,1.0
@@ -705,8 +688,6 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 363302,Q7284577,Rainbow Babies & Children's Hospital,https://www.wikidata.org/wiki/Q7284577,http://www.uhhospitals.org/rainbow,0.983
 363305,Q6979874,Nationwide Children's Hospital,https://www.wikidata.org/wiki/Q6979874,https://www.nationwidechildrens.org/,1.0
 363306,Q5243510,Dayton Children's Hospital,https://www.wikidata.org/wiki/Q5243510,https://www.childrensdayton.org/,1.0
-363309,Q7814155,Toledo Children's Hospital,https://www.wikidata.org/wiki/Q7814155,https://www.promedica.org/toledo-childrens-hospital/,0.845
-364044,Q50036840,Lindner Center of HOPE,https://www.wikidata.org/wiki/Q50036840,http://lindnercenterofhope.org/,1.0
 370001,Q108600947,Hillcrest Medical Center,https://www.wikidata.org/wiki/Q108600947,https://hillcrestmedicalcenter.com/,1.0
 370008,Q17039774,Norman Regional Hospital,https://www.wikidata.org/wiki/Q17039774,https://www.normanregional.com/en/locations.html?location_list=1,0.931
 370091,Q30280895,Saint Francis Hospital,https://www.wikidata.org/wiki/Q30280895,https://www.saintfrancis.com/saintfrancishospital/pages/default.aspx,1.0
@@ -719,7 +700,7 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 380021,Q7850605,Hillsboro Medical Center,https://www.wikidata.org/wiki/Q7850605,http://www.tuality.org,1.0
 380025,Q17508439,Legacy Mount Hood Medical Center,https://www.wikidata.org/wiki/Q17508439,http://www.legacyhealth.org/locations/hospitals/legacy-mount-hood-medical-center,1.0
 380038,Q7252504,Providence Willamette Falls Medical Center,https://www.wikidata.org/wiki/Q7252504,https://www.providence.org/locations/or/willamette-falls-medical-center,1.0
-380051,Q107044060,Salem Hospital,https://www.wikidata.org/wiki/Q107044060,https://salem.massgeneralbrigham.org/,1.0
+380051,Q7404125,Salem Health Hospital,https://www.wikidata.org/wiki/Q7404125,http://www.salemhealth.org/,0.94
 380056,Q18157763,Santiam Hospital,https://www.wikidata.org/wiki/Q18157763,http://santiamhospital.org,0.765
 380075,Q30288329,Providence Medford Medical Center,https://www.wikidata.org/wiki/Q30288329,https://oregon.providence.org/location-directory/p/providence-medford-medical-center/#llaid=9037,1.0
 380082,Q16898822,Providence Milwaukie Hospital,https://www.wikidata.org/wiki/Q16898822,http://oregon.providence.org/location-directory/p/providence-milwaukie-hospital/,1.0
@@ -733,7 +714,7 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 390004,Q5886258,Penn State Health Holy Spirit Medical Center,https://www.wikidata.org/wiki/Q5886258,https://www.pennstatehealth.org/locations/holy-spirit-medical-center,1.0
 390006,Q5530224,Geisinger Medical Center,https://www.wikidata.org/wiki/Q5530224,http://www.geisinger.org/sites/chna/gmc/index.html,1.0
 390009,Q30280931,Saint Vincent Hospital,https://www.wikidata.org/wiki/Q30280931,https://www.ahn.org/locations/saint-vincent-hospital,1.0
-390025,Q96418728,Kensington Hospital,https://www.wikidata.org/wiki/Q96418728,http://kensingtonhospital.org http://kensingtonhospital.org/,1.0
+390025,Q96418728,Kensington Hospital,https://www.wikidata.org/wiki/Q96418728,http://kensingtonhospital.org/ http://kensingtonhospital.org,1.0
 390026,Q30279786,Chestnut Hill Hospital,https://www.wikidata.org/wiki/Q30279786,http://www.chestnuthillhealth.com/chestnut-hill-hospital/home.aspx,0.811
 390027,Q30254036,Temple University Hospital,https://www.wikidata.org/wiki/Q30254036,http://tuh.templehealth.org/content/default.htm,1.0
 390028,Q7865510,UPMC Mercy,https://www.wikidata.org/wiki/Q7865510,https://www.upmc.com/locations/hospitals/mercy,1.0
@@ -745,6 +726,7 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 390050,Q4731305,Allegheny General Hospital,https://www.wikidata.org/wiki/Q4731305,https://www.ahn.org/locations/allegheny-general-hospital,1.0
 390063,Q7865509,UPMC Hamot,https://www.wikidata.org/wiki/Q7865509,http://www.upmc.com/locations/hospitals/hamot/Pages/default.aspx,1.0
 390067,Q5665249,UPMC Pinnacle Harrisburg,https://www.wikidata.org/wiki/Q5665249,http://www.pinnaclehealth.org/,0.8
+39006F,Q104480585,Lebanon VA Medical Center,https://www.wikidata.org/wiki/Q104480585,https://www.lebanon.va.gov/,1.0
 390073,Q14956829,UPMC Altoona,https://www.wikidata.org/wiki/Q14956829,http://www.altoonaregional.org/,1.0
 390079,Q30280733,Guthrie Robert Packer Hospital,https://www.wikidata.org/wiki/Q30280733,https://www.guthrie.org/location/guthrie-robert-packer-hospital,0.837
 390086,Q50039116,Penn Highlands DuBois,https://www.wikidata.org/wiki/Q50039116,https://www.phhealthcare.org/location/hospital/penn-highlands-dubois-3,1.0
@@ -756,7 +738,6 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 390137,Q30292643,Wilkes-Barre General Hospital,https://www.wikidata.org/wiki/Q30292643,https://www.commonwealthhealth.net/wilkes-barre-general-hospital-commonwealth,1.0
 390153,Q21197613,Paoli Hospital,https://www.wikidata.org/wiki/Q21197613,https://www.mainlinehealth.org/locations/paoli-hospital,1.0
 390156,Q50039267,Mercy Fitzgerald Hospital,https://www.wikidata.org/wiki/Q50039267,https://www.mercyhealth.org/locations/mercy-fitzgerald/,0.768
-390164,Q30261318,UPMC Presbyterian,https://www.wikidata.org/wiki/Q30261318,http://www.upmc.com/locations/hospitals/presbyterian/Pages/default.aspx,0.815
 390168,Q127543091,Butler Memorial Hospital,https://www.wikidata.org/wiki/Q127543091,https://www.independence.health/locations/butler-memorial-hospital/,0.77
 390173,Q6023380,Indiana Regional Medical Center,https://www.wikidata.org/wiki/Q6023380,https://www.indianarmc.org/,1.0
 390174,Q59676202,Thomas Jefferson University Hospital,https://www.wikidata.org/wiki/Q59676202,https://www.jefferson.edu/university/jmc/departments/orthopaedic/education/residency/affiliations.html,1.0
@@ -778,8 +759,6 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 391308,Q119216729,Corry Memorial Hospital,https://www.wikidata.org/wiki/Q119216729,https://corryhospital.com/,0.759
 392037,Q119217385,Select Specialty Hospital Erie,https://www.wikidata.org/wiki/Q119217385,https://www.selectspecialtyhospitals.com/locations-and-tours/pa/erie/erie/,1.0
 393025,Q30280139,Bryn Mawr Rehabilitation Hospital,https://www.wikidata.org/wiki/Q30280139,http://www.mainlinehealth.org/brynmawr,1.0
-393302,Q5098130,UPMC Children's Hospital of Pittsburgh,https://www.wikidata.org/wiki/Q5098130,https://www.chp.edu/,1.0
-393303,Q4569202,Children's Hospital of Philadelphia,https://www.wikidata.org/wiki/Q4569202,http://www.chop.edu/,1.0
 393307,Q7587546,St. Christopher's Hospital for Children,https://www.wikidata.org/wiki/Q7587546,http://www.stchristophershospital.com/,1.0
 393309,Q30282029,Shriners Hospitals for Children - Philadelphia,https://www.wikidata.org/wiki/Q30282029,http://www.shrinershospitalsforchildren.org/,1.0
 394014,Q101058298,Wernersville State Hospital,https://www.wikidata.org/wiki/Q101058298,https://www.pa.gov/agencies/dhs/departments-offices/dhs-facilities/state-hospitals/wernersville-state-hospital,1.0
@@ -797,7 +776,6 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 410013,Q7987411,Westerly Hospital,https://www.wikidata.org/wiki/Q7987411,http://www.westerlyhospital.org/,1.0
 41005F,Q7252501,Providence VA Medical Center,https://www.wikidata.org/wiki/Q7252501,http://www.providence.va.gov/,1.0
 412001,Q5354388,Eleanor Slater Hospital,https://www.wikidata.org/wiki/Q5354388,https://bhddh.ri.gov/eleanor-slater-hospital,1.0
-413025,Q39059347,Rehabilitation Hospital of Rhode Island,https://www.wikidata.org/wiki/Q39059347,http://www.rhri.net/,1.0
 420018,Q7128365,Prisma Richland Hospital,https://www.wikidata.org/wiki/Q7128365,https://prismahealth.org/hospitals/prisma-health-richland-hospital,0.962
 420067,Q30286645,Beaufort Memorial Hospital,https://www.wikidata.org/wiki/Q30286645,https://www.bmhsc.org/,0.789
 420073,Q6537839,Lexington Medical Center,https://www.wikidata.org/wiki/Q6537839,https://www.lexmed.com/,1.0
@@ -815,7 +793,6 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 440082,Q7402238,Saint Thomas Hospital,https://www.wikidata.org/wiki/Q7402238,http://www.saintthomaswest.com,0.767
 440125,Q30280281,Fort Sanders Regional Medical Center,https://www.wikidata.org/wiki/Q30280281,http://www.fsregional.com/,1.0
 440228,Q110761050,Saint Francis Hospital-Bartlett,https://www.wikidata.org/wiki/Q110761050,https://www.saintfrancisbartlett.com,0.929
-443302,Q1164246,St. Jude Children's Research Hospital,https://www.wikidata.org/wiki/Q1164246,https://www.stjude.org/,1.0
 450002,Q140067488,The Hospitals of Providence - Memorial Campus,https://www.wikidata.org/wiki/Q140067488,https://www.thehospitalsofprovidence.com/locations/detail/memorial-campus,1.0
 450015,Q3896131,Parkland Memorial Hospital,https://www.wikidata.org/wiki/Q3896131,http://www.parklandhospital.com/phhs/news-and-updates/330.aspx,0.879
 450018,Q921264,University of Texas Medical Branch,https://www.wikidata.org/wiki/Q921264,http://www.utmb.edu,0.874
@@ -824,7 +801,6 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 450032,Q97299222,Christus Good Shepherd Hospital,https://www.wikidata.org/wiki/Q97299222,http://www.christushealth.org/good-shepherd/longview,0.929
 450035,Q16899615,St. Joseph Medical Center,https://www.wikidata.org/wiki/Q16899615,https://www.sjmctx.org/,1.0
 450044,Q43896485,William P. Clements Jr. University Hospital,https://www.wikidata.org/wiki/Q43896485,http://www.utswmedicine.org/hospitals-clinics/clements/,0.799
-450054,Q139681503,Baylor Scott & White McLane Children's Medical Center - Temple,https://www.wikidata.org/wiki/Q139681503,https://www.bswhealth.com/mclane-childrens/locations/temple-hospital,0.831
 450058,Q85745317,Baptist Medical Center,https://www.wikidata.org/wiki/Q85745317,https://www.baptisthealthsystem.com/location/detail/baptist-medical-center,1.0
 450068,Q6815447,Memorial Hermann–Texas Medical Center,https://www.wikidata.org/wiki/Q6815447,http://www.memorialhermann.org/locations/texas-medical-center/,1.0
 450076,Q1525831,The University of Texas MD Anderson Cancer Center,https://www.wikidata.org/wiki/Q1525831,https://www.mdanderson.org/,0.804
@@ -845,7 +821,7 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 450424,Q61439272,Houston Methodist Baytown Hospital,https://www.wikidata.org/wiki/Q61439272,https://www.houstonmethodist.org/locations/baytown/,1.0
 450462,Q7240782,Presbyterian Hospital of Dallas,https://www.wikidata.org/wiki/Q7240782,http://www.texashealth.org/dallas,0.817
 450563,Q138470668,Baylor Scott & White Medical Center – Grapevine,https://www.wikidata.org/wiki/Q138470668,https://www.bswhealth.com/locations/hospital/grapevine,1.0
-450647,Q6806294,Medical City Dallas Hospital,https://www.wikidata.org/wiki/Q6806294,http://medicalcityhospital.com/ https://careers.hcahealthcare.com/pages/medical-city-dallas,1.0
+450647,Q6806294,Medical City Dallas Hospital,https://www.wikidata.org/wiki/Q6806294,https://careers.hcahealthcare.com/pages/medical-city-dallas http://medicalcityhospital.com/,1.0
 450674,Q8030648,Woman's Hospital of Texas,https://www.wikidata.org/wiki/Q8030648,https://womanshospital.com/,0.865
 450686,Q7894822,University Medical Center,https://www.wikidata.org/wiki/Q7894822,http://www.umchealthsystem.com/,1.0
 450742,Q139073913,Baylor Scott & White Medical Center – Lake Pointe,https://www.wikidata.org/wiki/Q139073913,https://www.bswhealth.com/locations/hospital/lake-pointe,0.987
@@ -863,14 +839,12 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 453302,Q5098157,Children's Medical Center Dallas,https://www.wikidata.org/wiki/Q5098157,https://www.childrens.com/,0.986
 453304,Q7707563,Texas Children's Hospital,https://www.wikidata.org/wiki/Q7707563,http://www.texaschildrens.org,1.0
 453306,Q30287958,Covenant Children's Hospital,https://www.wikidata.org/wiki/Q30287958,https://www.covenantchildrens.org/,1.0
-453310,Q24886189,Dell Children's Medical Center of Central Texas,https://www.wikidata.org/wiki/Q24886189,http://www.dellchildrens.org/,0.794
 453313,Q30294627,El Paso Children's Hospital,https://www.wikidata.org/wiki/Q30294627,https://elpasochildrens.org,1.0
 453314,Q7707955,Scottish Rite for Children,https://www.wikidata.org/wiki/Q7707955,http://www.tsrhc.org/,0.845
-454006,Q30639003,Terrell State Hospital,https://www.wikidata.org/wiki/Q30639003,https://dshs.texas.gov/mhhospitals/TerrellSH/default.shtm,1.0
 454011,Q30280955,San Antonio State Chest Hospital,https://www.wikidata.org/wiki/Q30280955,https://www.dshs.texas.gov/tcid,0.765
 454076,Q5664844,Harris County Psychiatric Center,https://www.wikidata.org/wiki/Q5664844,http://hcpc.uth.tmc.edu,1.0
 460001,Q7902518,Utah Valley Hospital,https://www.wikidata.org/wiki/Q7902518,https://intermountainhealthcare.org/locations/utah-valley-hospital/,0.78
-460003,Q7405892,Holy Cross Hospital - Salt Lake,https://www.wikidata.org/wiki/Q7405892,http://www.saltlakeregional.com https://www.mountain.commonspirit.org/location/holy-cross-hospital-salt-lake,1.0
+460003,Q7405892,Holy Cross Hospital - Salt Lake,https://www.wikidata.org/wiki/Q7405892,https://www.mountain.commonspirit.org/location/holy-cross-hospital-salt-lake http://www.saltlakeregional.com,1.0
 460004,Q14711818,McKay-Dee Hospital,https://www.wikidata.org/wiki/Q14711818,http://intermountainhealthcare.org/hospitals/mckaydee/Pages/home.aspx,0.773
 460006,Q6457522,LDS Hospital,https://www.wikidata.org/wiki/Q6457522,https://intermountainhealthcare.org/locations/lds-hospital/,1.0
 460009,Q7896515,University of Utah Hospital,https://www.wikidata.org/wiki/Q7896515,http://healthcare.utah.edu/hospital/,0.829
@@ -885,8 +859,8 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 460060,Q108289245,Lone Peak Hospital,https://www.wikidata.org/wiki/Q108289245,https://mountainstar.com/locations/lone-peak-hospital/,1.0
 460062,Q106369095,Spanish Fork Hospital,https://www.wikidata.org/wiki/Q106369095,https://intermountainhealthcare.org/locations/spanish-fork-hospital/,0.783
 461303,Q14711872,Sanpete Valley Hospital,https://www.wikidata.org/wiki/Q14711872,http://intermountainhealthcare.org/hospitals/sanpete/Pages/home.aspx,0.789
+461306,Q5619274,Gunnison Valley Hospital,https://www.wikidata.org/wiki/Q5619274,http://gvhospital.org/,1.0
 463301,Q7243062,Primary Children's Medical Center,https://www.wikidata.org/wiki/Q7243062,https://intermountainhealthcare.org/primary-childrens,0.92
-464001,Q7902415,Utah State Hospital,https://www.wikidata.org/wiki/Q7902415,https://ush.utah.gov/,1.0
 470005,Q7383498,Rutland Regional Medical Center,https://www.wikidata.org/wiki/Q7383498,http://www.rrmc.org/,1.0
 470011,Q4958118,Brattleboro Memorial Hospital,https://www.wikidata.org/wiki/Q4958118,http://www.bmhvt.org/,1.0
 470012,Q7571452,Southwestern Vermont Medical Center,https://www.wikidata.org/wiki/Q7571452,http://svhealthcare.org/,1.0
@@ -918,7 +892,7 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 490136,Q91025320,Bon Secours St. Francis Medical Center,https://www.wikidata.org/wiki/Q91025320,https://www.bonsecours.com/locations/hospitals-medical-centers/richmond/st-francis-medical-center,1.0
 492001,Q6477989,Lake Taylor Transitional Care Hospital,https://www.wikidata.org/wiki/Q6477989,http://www.laketaylor.org,1.0
 493301,Q5098131,Children's Hospital of The King's Daughters,https://www.wikidata.org/wiki/Q5098131,https://www.chkd.org/,0.902
-500005,Q7934403,Virginia Mason Medical Center,https://www.wikidata.org/wiki/Q7934403,https://www.virginiamason.org/ https://www.virginiamason.org/hospital,1.0
+500005,Q7934403,Virginia Mason Medical Center,https://www.wikidata.org/wiki/Q7934403,https://www.virginiamason.org/hospital https://www.virginiamason.org/,1.0
 500007,Q50036399,Island Hospital,https://www.wikidata.org/wiki/Q50036399,https://www.islandhospital.org/,1.0
 500008,Q7896576,University of Washington Medical Center,https://www.wikidata.org/wiki/Q7896576,https://uwmedicine.org/uwmc,1.0
 500014,Q7252468,Providence Regional Medical Center Everett,https://www.wikidata.org/wiki/Q7252468,http://washington.providence.org/hospitals/regional-medical-center/,1.0
@@ -932,9 +906,8 @@ ccn,wikidata_id,wikidata_label,wikidata_url,official_website,match_score
 500151,Q121461248,St. Anthony Hospital,https://www.wikidata.org/wiki/Q121461248,https://www.vmfh.org/our-hospitals/st-anthony-hospital,1.0
 501322,Q50039175,Ferry County Memorial Hospital,https://www.wikidata.org/wiki/Q50039175,http://www.fcphd.org/,1.0
 501323,Q16892891,Jefferson Healthcare Hospital,https://www.wikidata.org/wiki/Q16892891,http://www.jeffersonhealthcare.org/,0.945
-501327,Q50039349,Whitman Hospital & Medical Center,https://www.wikidata.org/wiki/Q50039349,https://www.whitmanhospital.org/ https://www.whmc.org/,0.982
+501327,Q50039349,Whitman Hospital & Medical Center,https://www.wikidata.org/wiki/Q50039349,https://www.whmc.org/ https://www.whitmanhospital.org/,0.982
 501335,Q7587851,St. Elizabeth Hospital,https://www.wikidata.org/wiki/Q7587851,https://www.vmfh.org/our-hospitals/st-elizabeth-hospital,1.0
-503300,Q7442069,Seattle Children's,https://www.wikidata.org/wiki/Q7442069,https://seattlechildrens.org,0.94
 503302,Q30282041,Shriners Hospitals for Children - Spokane,https://www.wikidata.org/wiki/Q30282041,http://www.shrinershospitalsforchildren.org/en/Locations/spokane,0.844
 504004,Q5330493,Eastern State Hospital,https://www.wikidata.org/wiki/Q5330493,http://www.dshs.wa.gov/bhsia/division-state-hospitals/eastern-state-hospital-overview,1.0
 510006,Q30292520,United Hospital Center,https://www.wikidata.org/wiki/Q30292520,https://wvumedicine.org/united-hospital-center/,1.0
