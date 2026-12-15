@@ -216,8 +216,10 @@ function renderColumnsMenu() {
 function wire() {
   let timer;
   $("#q").addEventListener("input", (e) => {
+    view.query.q = e.target.value.trim();
+    view.page = 1;
     clearTimeout(timer);
-    timer = setTimeout(() => { view.query.q = e.target.value.trim(); view.page = 1; update(); }, SEARCH_DELAY_MS);
+    timer = setTimeout(() => { update(); }, SEARCH_DELAY_MS);
   });
   for (const id of ["#f-state", "#state-pick"]) $(id).addEventListener("change", (e) => { if (e.target.value !== view.query.state) selectState(e.target.value || view.query.state); });
   $("#f-type").addEventListener("change", (e) => { view.query.type = e.target.value; view.page = 1; update(); });
