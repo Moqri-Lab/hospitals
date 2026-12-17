@@ -20,5 +20,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/registry/verified_websites.csv
-          git commit -m "data: verified single-source websites" || exit 0
+          git diff --cached --quiet || git commit -m "data: verified single-source websites"
           bash scripts/push_data.sh
