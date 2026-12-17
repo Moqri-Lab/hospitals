@@ -84,7 +84,7 @@ def cmd_download(a):
             filename = f"{ccn}_{file_id}.{extension}"
 
             try:
-                path = download_mrf(ccn, url, filename)
+                path = download_mrf(ccn, url, filename, out=a.out)
                 print(f"{ccn}: {path}")
 
             except (requests.RequestException, OSError, ValueError) as error:
@@ -111,6 +111,13 @@ def main(argv=None):
         nargs="+",
         required=True,
         help="One or more hospital CCNs"
+    )
+
+    s.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="Custom directory for downloaded files and manifest"
     )
 
     s.add_argument(

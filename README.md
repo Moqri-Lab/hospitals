@@ -141,7 +141,19 @@ Preserve leading zeros when entering CCNs.
 
 #### Storage and verification
 
-Files are saved to `~/hospital-downloads/`, outside the repository.
+By default, files are saved to `~/hospital-downloads/`, outside
+the repository.
+
+Use `--out` to specify a custom download directory, including
+an external storage drive:
+
+```bash
+python -m hpthub download --ccn 042012 220119 --out "D:/hospital-downloads"
+```
+
+Each download directory maintains its own manifest, partial
+downloads, and resume metadata.
+
 Each download attempt is recorded in `manifest.csv`, including
 the CCN, source URL, local path, file size, SHA-256 checksum,
 HTTP status, elapsed time and any errors.
@@ -150,6 +162,20 @@ Running the same command again verifies previously downloaded
 files against their recorded SHA-256 checksums and skips intact
 copies. Local verification does not detect remote changes at
 an unchanged URL.
+
+#### Disk space protection
+
+Before downloading, the downloader checks available disk space
+against the reported Content-Length, when available, while
+reserving a 5 GB safety margin.
+
+Available disk space is checked again approximately every 1 GB
+written, or sooner when approaching the safety margin. This
+includes decompressed data from gzip-encoded HTTP responses.
+
+If a disk space check fails, the downloader stops the transfer,
+removes partial files and associated resume metadata, and
+records the failure in the manifest.
 
 #### Interrupted downloads
 
