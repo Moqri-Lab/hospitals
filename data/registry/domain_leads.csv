@@ -53,7 +53,6 @@ ccn,domains,source
 010039,huntsvillehospital.org,osm
 010039,huntsvillehospital.org,sutton
 010039,huntsvillehospital.org,tpafs
-010039,huntsvillehospital.org,wikidata
 010040,gadsdenregional.com,osm
 010040,gadsdenregional.com,sutton
 010040,gadsdenregional.com,tpafs
@@ -470,7 +469,7 @@ ccn,domains,source
 030121,honorhealth.com,osm
 030121,honorhealth.com,sutton
 030121,mvmedicalcenter.org steward.org,tpafs
-030121,honorhealth.com mvmedicalcenter.org,wikidata
+030121,mvmedicalcenter.org honorhealth.com,wikidata
 030122,bannerhealth.com,osm
 030122,bannerhealth.com,sutton
 030122,bannerhealth.com,tpafs
@@ -3176,7 +3175,7 @@ ccn,domains,source
 110168,adventhealth.com,wikidata
 110177,doctors-hospital.net,sutton
 110177,doctors-hospital.net ehc.com,tpafs
-110177,hcahealthcare.com doctors-hospital.net,wikidata
+110177,doctors-hospital.net hcahealthcare.com,wikidata
 110184,wellstar.org,osm
 110184,wellstar.org,sutton
 110184,wellstar.org,tpafs
@@ -4052,7 +4051,6 @@ ccn,domains,source
 150010,ascension.org,sutton
 150010,ascension.org,tpafs
 150011,marionhealth.com,tpafs
-150011,marionhealth.com,wikidata
 150012,sjmed.com,osm
 150012,sjmed.com,sutton
 150012,sjmed.com,wikidata
@@ -6308,7 +6306,7 @@ ccn,domains,source
 230165,henryford.com,osm
 230165,henryford.com,sutton
 230165,ascension.org,tpafs
-230165,henryford.com stjohnprovidence.org,wikidata
+230165,stjohnprovidence.org henryford.com,wikidata
 230167,mclaren.org,osm
 230167,mclaren.org,tpafs
 230174,trinityhealthmichigan.org,osm
@@ -6571,7 +6569,6 @@ ccn,domains,source
 240036,centracare.com,osm
 240036,centracare.com,sutton
 240036,centracare.com,tpafs
-240036,centracare.com,wikidata
 240038,allinahealth.org,osm
 240038,allinahealth.org,sutton
 240038,allinahealth.org,tpafs
@@ -7810,7 +7807,7 @@ ccn,domains,source
 300019,cheshiremed.org,osm
 300019,cheshiremed.org,sutton
 300019,cheshiremed.org,tpafs
-300019,cheshiremed.org cheshire-med.com,wikidata
+300019,cheshire-med.com cheshiremed.org,wikidata
 300023,exeterhospital.com,osm
 300023,exeterhospital.org,sutton
 300023,exeterhospital.com,tpafs
@@ -7873,7 +7870,7 @@ ccn,domains,source
 309801,dartmouth-hitchcock.org,tpafs
 310001,hackensackmeridianhealth.org,osm
 310001,hackensackmeridianhealth.org,sutton
-310001,hackensackmeridianhealth.org hackensackumc.org,wikidata
+310001,hackensackumc.org hackensackmeridianhealth.org,wikidata
 310002,rwjbh.org,osm
 310002,rwjbh.org,sutton
 310002,rwjbh.org,tpafs
@@ -7927,7 +7924,7 @@ ccn,domains,source
 310025,carepointhealth.org,tpafs
 310027,rwjbh.org,sutton
 310027,rwjbh.org,tpafs
-310027,trinitasrmc.org trinitashospital.org,wikidata
+310027,trinitashospital.org trinitasrmc.org,wikidata
 310028,atlantichealth.org,osm
 310028,atlantichealth.org,sutton
 310028,atlantichealth.org,tpafs
@@ -8234,7 +8231,7 @@ ccn,domains,source
 330023,northwell.edu,osm
 330023,nuvancehealth.org,sutton
 330023,nuvancehealth.org,tpafs
-330023,nuvancehealth.org healthquest.org,wikidata
+330023,healthquest.org nuvancehealth.org,wikidata
 330024,mountsinai.org,osm
 330024,mountsinai.org,sutton
 330027,numc.edu,osm
@@ -9934,7 +9931,7 @@ ccn,domains,source
 380050,skylakes.org cloudinary.com,tpafs
 380051,salemhealth.org,osm
 380051,salemhealth.org,sutton
-380051,salemhealth.org,wikidata
+380051,massgeneralbrigham.org,wikidata
 380052,saintalphonsus.org,osm
 380052,saintalphonsus.org,sutton
 380052,saintalphonsus.org,tpafs
@@ -10154,7 +10151,6 @@ ccn,domains,source
 390068,upmc.com,sutton
 390068,upmc.com,tpafs
 39006F,va.gov,osm
-39006F,va.gov,wikidata
 390070,lowerbuckshosp.com,osm
 390070,lowerbuckshosp.com,sutton
 390070,lowerbuckshosp.com,tpafs
@@ -11799,7 +11795,7 @@ ccn,domains,source
 450647,medicalcityhospital.com,osm
 450647,medicalcityhealthcare.com,sutton
 450647,medicalcityhealthcare.com ehc.com,tpafs
-450647,hcahealthcare.com medicalcityhospital.com,wikidata
+450647,medicalcityhospital.com hcahealthcare.com,wikidata
 450651,medicalcityplano.com,osm
 450651,medicalcityhealthcare.com,sutton
 450651,medicalcityhealthcare.com ehc.com,tpafs
@@ -12503,7 +12499,7 @@ ccn,domains,source
 460003,mountain.commonspirit.org,inferred
 460003,commonspirit.org,osm
 460003,commonspirit.org,sutton
-460003,commonspirit.org saltlakeregional.com,wikidata
+460003,saltlakeregional.com commonspirit.org,wikidata
 460004,intermountainhealthcare.org,osm
 460004,intermountainhealthcare.org,sutton
 460004,intermountainhealthcare.org,tpafs
@@ -12613,7 +12609,6 @@ ccn,domains,source
 461306,gvhospital.org,osm
 461306,gvhospital.org,sutton
 461306,gvhospital.org,tpafs
-461306,gvhospital.org,wikidata
 461307,intermountainhealthcare.org,osm
 461307,intermountainhealthcare.org,sutton
 461307,intermountainhealthcare.org,tpafs
@@ -13167,7 +13162,7 @@ ccn,domains,source
 501326,providence.org,tpafs
 501327,whmc.org,osm
 501327,whmc.org cloudinary.com,sutton
-501327,whmc.org whitmanhospital.org,wikidata
+501327,whitmanhospital.org whmc.org,wikidata
 501328,mvhealth.org,osm
 501328,goredde.com,sutton
 501329,peacehealth.org,osm
