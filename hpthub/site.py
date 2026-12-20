@@ -356,7 +356,11 @@ def txt_check(g: pd.DataFrame, dead: set[str] = frozenset()) -> tuple[str, str]:
 
 
 def _md_link(url: str, text: str) -> str:
-    return f"[{text}]({url})" if url else ""
+    if not url:
+        return ""
+    url = url.replace("<", "%3C").replace(">", "%3E")
+    text = text.replace("[", "\\[").replace("]", "\\]")
+    return f"[{text}](<{url}>)"
 
 
 def ein_crosswalk(cat: pd.DataFrame) -> pd.DataFrame:
