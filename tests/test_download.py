@@ -287,7 +287,15 @@ def test_disk_full_mid_download(mock_http, tmp_path, monkeypatch, encoding):
                 "042012", "https://example.org/a.csv", "a.csv"
             )
 
-    assert set(tmp_path.iterdir()) == {tmp_path / "manifest.csv"}
+    files = {path.name for path in tmp_path.iterdir()}
+    partial = [name for name in files if name.endswith(".part")]
+
+    if encoding == "identity":
+        assert len(partial) == 1
+        assert any(name.endswith(".etag") for name in files)
+        assert (tmp_path / partial[0]).read_bytes() == b"abc"
+    else:
+        assert files == {"manifest.csv"}
 
     with (tmp_path / "manifest.csv").open(encoding="utf-8") as file:
         row = next(csv.DictReader(file))
@@ -327,3 +335,41 @@ def test_cli_custom_output(mock_http, tmp_path, monkeypatch):
     assert len(rows) == 1
     assert rows[0]["path"] == str(path.resolve())
     assert rows[0]["sha256"] == download.calculate_sha256(path)
+
+def test_disk_full_without_resume_support(mock_http, tmp_path, monkeypatch):
+    monkeypatch.setattr(download, "CHUNK_SIZE", 3)
+    monkeypatch.setattr(download, "DISK_CHECK_INTERVAL", 3)
+
+    mock_http.return_value = response(200, b"abcdef", {"Content-Length": "6"})
+
+    with patch.object(download.shutil, "disk_usage") as usage:
+        usage.side_effect = [
+            SimpleNamespace(free=download.MIN_FREE_SPACE + n)
+            for n in (100, 100, 0)
+        ]
+
+        with pytest.raises(download.DiskSpaceError):
+            download.download_mrf(
+                "042012", "https://example.org/a.csv", "a.csv"
+            )
+
+    assert {path.name for path in tmp_path.iterdir()} == {"manifest.csv"}
+
+def test_min_free_gb_option(mock_http, tmp_path):
+    mock_http.side_effect = [
+        response(200, b"abc", {"Content-Length": "3"}) for _ in range(2)
+    ]
+
+    with patch.object(download.shutil, "disk_usage") as usage:
+        usage.return_value.free = 1_000_000_000
+
+        with pytest.raises(download.DiskSpaceError):
+            download.download_mrf(
+                "042012", "https://example.org/a.csv", "a.csv"
+            )
+
+        path = download.download_mrf(
+            "042012", "https://example.org/a.csv", "a.csv", min_free_gb=0.5
+        )
+
+    assert path.read_bytes() == b"abc"

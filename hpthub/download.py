@@ -33,15 +33,15 @@ FIELDS = [
 class DiskSpaceError(ValueError):
     pass
 
-def check_disk_space(directory, required_bytes=0):
+def check_disk_space(directory, required_bytes=0, min_free_space=MIN_FREE_SPACE):
     free_space = shutil.disk_usage(directory).free
 
-    if free_space < required_bytes + MIN_FREE_SPACE:
+    if free_space < required_bytes + min_free_space:
         raise DiskSpaceError("Insufficient disk space for download")
 
-    return free_space - MIN_FREE_SPACE
+    return free_space - min_free_space
 
-def write_chunks(file, chunks, directory, record):
+def write_chunks(file, chunks, directory, record, min_free_space=MIN_FREE_SPACE):
     remaining = 0
 
     for chunk in chunks:
@@ -49,7 +49,7 @@ def write_chunks(file, chunks, directory, record):
             continue
 
         if len(chunk) > remaining:
-            available = check_disk_space(directory, len(chunk))
+            available = check_disk_space(directory, len(chunk), min_free_space)
             remaining = min(available, DISK_CHECK_INTERVAL)
 
         file.write(chunk)
@@ -165,7 +165,7 @@ def validate_partial_response(response, offset, expected_etag):
 
     return total
 
-def save_gzip(response, temporary, destination, record):
+def save_gzip(response, temporary, destination, record, min_free_space=MIN_FREE_SPACE):
     raw = response.raw
     raw.decode_content = False
 
@@ -173,7 +173,9 @@ def save_gzip(response, temporary, destination, record):
         with gzip.GzipFile(fileobj=raw, mode="rb") as source:
             with temporary.open("wb") as file:
                 chunks = iter(lambda: source.read(CHUNK_SIZE), b"")
-                write_chunks(file, chunks, destination.parent, record)
+                write_chunks(
+                    file, chunks, destination.parent, record, min_free_space
+                )
 
     except (EOFError, zlib.error, HTTPError) as error:
         raise ValueError("Incomplete or invalid gzip transfer") from error
@@ -194,7 +196,7 @@ def save_gzip(response, temporary, destination, record):
     return destination
 
 
-def download_file(url, destination, record):
+def download_file(url, destination, record, min_free_space=MIN_FREE_SPACE):
     directory = destination.parent
     directory.mkdir(parents=True, exist_ok=True)
     url_hash = hashlib.sha256(url.encode()).hexdigest()
@@ -203,13 +205,16 @@ def download_file(url, destination, record):
     etag_file = directory / f"{url_hash}.etag"
 
     try:
-        return _transfer(url, destination, temporary, etag_file, record)
+        return _transfer(
+            url, destination, temporary, etag_file, record, min_free_space
+        )
     except DiskSpaceError:
-        etag_file.unlink(missing_ok=True)
-        temporary.unlink(missing_ok=True)
+
+        if not etag_file.exists():
+            temporary.unlink(missing_ok=True)
         raise
 
-def _transfer(url, destination, temporary, etag_file, record):
+def _transfer(url, destination, temporary, etag_file, record, min_free_space):
     headers = get_resume_headers(temporary, etag_file)
 
     with session() as client:
@@ -233,7 +238,7 @@ def _transfer(url, destination, temporary, etag_file, record):
                 int(content_length) if content_length is not None else 0
             )
 
-            check_disk_space(destination.parent, required_bytes)
+            check_disk_space(destination.parent, required_bytes, min_free_space)
 
             encoding = h.get("Content-Encoding", "identity").lower().strip()
 
@@ -242,7 +247,7 @@ def _transfer(url, destination, temporary, etag_file, record):
 
                 if encoding == "gzip" and status == 200:
                     return save_gzip(
-                        response, temporary, destination, record
+                        response, temporary, destination, record, min_free_space
                     )
 
                 raise ValueError(
@@ -276,7 +281,7 @@ def _transfer(url, destination, temporary, etag_file, record):
                         etag_file.write_text(etag)
 
                 chunks = response.iter_content(chunk_size=CHUNK_SIZE)
-                write_chunks(file, chunks, destination.parent, record)
+                write_chunks(file, chunks, destination.parent, record, min_free_space)
 
     actual_size = temporary.stat().st_size
 
@@ -295,9 +300,12 @@ def _transfer(url, destination, temporary, etag_file, record):
 
     return destination
 
-def download_mrf(ccn, url, filename, *, out=None):
+def download_mrf(ccn, url, filename, *, out=None, min_free_gb=None):
     directory = DOWNLOAD_DIR if out is None else Path(out).expanduser().resolve()
     destination = directory / filename
+    min_free_space = (
+        MIN_FREE_SPACE if min_free_gb is None else int(min_free_gb * 1_000_000_000)
+    )
 
     if is_downloaded(url, destination):
         print(f"Skipping verified file: {filename}")
@@ -318,7 +326,7 @@ def download_mrf(ccn, url, filename, *, out=None):
 
     try:
 
-        path = download_file(url, destination, record)
+        path = download_file(url, destination, record, min_free_space)
 
         record["bytes"] = path.stat().st_size
         record["sha256"] = calculate_sha256(path)

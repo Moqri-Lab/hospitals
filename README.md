@@ -167,15 +167,22 @@ an unchanged URL.
 
 Before downloading, the downloader checks available disk space
 against the reported Content-Length, when available, while
-reserving a 5 GB safety margin.
+reserving a safety margin of 5 GB by default. Use `--min-free-gb`
+to change it, for example on a laptop with little free space:
+
+```bash
+python -m hpthub download --ccn 042012 --min-free-gb 1
+```
 
 Available disk space is checked again approximately every 1 GB
 written, or sooner when approaching the safety margin. This
 includes decompressed data from gzip-encoded HTTP responses.
 
-If a disk space check fails, the downloader stops the transfer,
-removes partial files and associated resume metadata, and
-records the failure in the manifest.
+If a disk space check fails, the downloader stops the transfer
+and records the failure in the manifest. When the server supports
+resuming (it sent an ETag and accepts byte ranges), the partial
+file is kept, so the next run can continue after you free up
+space. Otherwise the partial file is removed.
 
 #### Interrupted downloads
 
