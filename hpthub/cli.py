@@ -94,6 +94,33 @@ def cmd_download(a):
     if failed:
         sys.exit(1)
 
+def cmd_s3_download(a):
+    from . import s3_download as s3d
+
+    if os.getenv("GITHUB_ACTIONS") and not a.dry_run:
+        sys.exit("MRF downloads must be run locally.")
+
+    items = s3d.plan(states=a.state, ccns=a.ccn, limit=a.limit, prefix=a.prefix)
+    if not items:
+        sys.exit("No matched price-file links for that selection.")
+
+    if a.dry_run:
+        for it in items:
+            size = f"{it.catalog_bytes / 1e6:,.1f} MB" if it.catalog_bytes else "size unknown"
+            print(f"{it.ccn}  s3://{a.bucket}/{it.key}  ({size})  {it.url}")
+        hospitals = len({it.ccn for it in items})
+        links = len({it.url for it in items})
+        total = sum(it.catalog_bytes for it in items) / 1e9
+        print(f"\n{hospitals} hospitals, {len(items)} files ({links} distinct links), "
+              f"about {total:,.1f} GB by the catalog (real sizes are often larger, see #116).")
+        return
+
+    s3 = s3d.s3_client(a.profile, a.region)
+    results = s3d.run(items, s3=s3, bucket=a.bucket, prefix=a.prefix, workers=a.workers)
+    print(s3d.summary(results))
+    print(f"Manifest: s3://{a.bucket}/{a.prefix}/manifest.csv")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="hpthub", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -134,6 +161,23 @@ def main(argv=None):
     )
 
     s.set_defaults(fn=cmd_download)
+
+    s = sub.add_parser(
+        "s3-download",
+        help="Download price files straight into the project's S3 bucket, gzipped (#134)"
+    )
+    s.add_argument("--state", nargs="+", default=[], help="Two-letter states, e.g. MA")
+    s.add_argument("--ccn", nargs="+", default=[], help="One or more hospital CCNs")
+    s.add_argument("--limit", type=int, default=None, help="Only the first N files of the selection")
+    s.add_argument("--dry-run", action="store_true",
+                   help="List what would be downloaded; no AWS access or downloads")
+    s.add_argument("--workers", type=int, default=4, help="Parallel downloads (default: 4)")
+    s.add_argument("--profile", default=None,
+                   help="AWS profile name (default: the AWS_PROFILE variable or default profile)")
+    s.add_argument("--bucket", default="hospital-price-transparency-uploads")
+    s.add_argument("--prefix", default="mrf", help="Top folder in the bucket (default: mrf)")
+    s.add_argument("--region", default="us-east-1")
+    s.set_defaults(fn=cmd_s3_download)
 
     s = sub.add_parser("registry", help="build data/registry/hospitals.csv from CMS files")
     s.add_argument("--cms-dir", default=str(registry.CMS_DIR))
