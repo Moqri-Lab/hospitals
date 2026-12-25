@@ -97,11 +97,11 @@ def cmd_download(a):
 def cmd_s3_download(a):
     from . import s3_download as s3d
 
-    if os.getenv("GITHUB_ACTIONS") and not a.dry_run:
-        sys.exit("MRF downloads must be run locally.")
     if a.prune and (a.ccn or a.limit):
         sys.exit("--prune deletes files that are not in the plan, so it cannot be combined with "
                  "--ccn or --limit. Use --state (or no filter) with --prune.")
+    if os.getenv("GITHUB_ACTIONS") and not a.dry_run:
+        sys.exit("MRF downloads must be run locally.")
 
     skipped = []
     items = s3d.plan(states=a.state, ccns=a.ccn, limit=a.limit, prefix=a.prefix,

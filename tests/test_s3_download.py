@@ -232,7 +232,8 @@ def test_prune_also_drops_failed_rows_for_excluded_hospitals(catalog, s3, http):
     assert ("220002", "https://b.org/download?id=7") not in manifest(s3)
 
 
-def test_prune_cannot_be_combined_with_ccn_or_limit(catalog):
+def test_prune_cannot_be_combined_with_ccn_or_limit(catalog, monkeypatch):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)     # CI sets it; the check must not depend on it
     for extra in (["--ccn", "220001"], ["--limit", "3"]):
         with pytest.raises(SystemExit, match="cannot be combined"):
             cli.main(["s3-download", "--state", "MA", "--prune", *extra])
@@ -363,6 +364,12 @@ def test_the_session_does_not_retry_429_or_wait_for_retry_after():
 
 
 # --------------------------------------------------------------------------- command line
+
+def test_prune_option_errors_come_first_even_in_github_actions(catalog, monkeypatch):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    with pytest.raises(SystemExit, match="cannot be combined"):
+        cli.main(["s3-download", "--state", "MA", "--prune", "--limit", "3"])
+
 
 def test_dry_run_lists_the_plan_without_aws_or_downloads(catalog, http, capsys):
     _, calls = http
