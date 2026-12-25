@@ -5,8 +5,10 @@ import json
 import re
 import subprocess
 from pathlib import Path
+from urllib.parse import unquote
 
 import pandas as pd
+import pytest
 
 from hpthub import hpttxt, site
 
@@ -81,8 +83,9 @@ def tracked(*patterns):
 def test_no_email_address_is_in_any_published_data_file():
     files = [p for p in tracked("data", "data.json", "CATALOG.md") if p.suffix in (".csv", ".json", ".md", ".txt")]
     assert len(files) > 5
-    found = {str(p.relative_to(ROOT)): EMAIL.findall(p.read_text(errors="ignore"))[:1] and EMAIL.search(p.read_text(errors="ignore")).group()
-             for p in files if EMAIL.search(p.read_text(errors="ignore"))}
+    # decoded too: a link can carry an address as %40 (or %2540) instead of @ (#101)
+    texts = {str(p.relative_to(ROOT)): unquote(unquote(p.read_text(errors="ignore"))) for p in files}
+    found = {name: m.group() for name, text in texts.items() if (m := EMAIL.search(text))}
     assert found == {}
 
 
@@ -149,3 +152,48 @@ def test_a_contact_label_inside_a_location_name_is_cut_before_publishing():
     assert row["location_name"] == "West Mercy Hospital," and "jane" not in str(row)
     row = entry("location-name: Contact Center Hospital\nmrf-url: https://a.org/a.csv\n")[0].as_dict()
     assert row["location_name"] == "Contact Center Hospital"  # the word alone is not a label
+
+
+SAFELINKS = ("https://nam02.safelinks.protection.outlook.com/?url=https%3A%2F%2Fa.org%2Fwp-content%2F12-3456789_a_standardcharges.csv"
+             "&data=05%7C02%7Cjane.doe%40example.org%7Ccb0f%7C0&sdata=abc%3D&reserved=0")
+
+
+def test_an_email_security_link_is_replaced_by_the_link_it_wraps():
+    e = entry(f"location-name: A\nsource-page-url: https://a.org\nmrf-url: {SAFELINKS}\n")[0]
+    assert e.mrf_url == "https://a.org/wp-content/12-3456789_a_standardcharges.csv"
+    assert "mrf-url was an email-security link; unwrapped" in e.issues
+    assert "jane" not in json.dumps(e.as_dict())
+
+
+@pytest.mark.parametrize("wrapped, target", [
+    ("https://linkprotect.cudasvc.com/url?a=https%3a%2f%2fa.org%2ff.json&c=E,1,xyz&typo=1", "https://a.org/f.json"),
+    ("https://urldefense.proofpoint.com/v2/url?u=https-3A__a.org_files_f.csv&d=DwMF&c=x&r=y", "https://a.org/files/f.csv"),
+    ("https://urldefense.com/v3/__https://a.org/files/f.csv__;!!AbC!xyz$", "https://a.org/files/f.csv"),
+    ("https://urldefense.com/v3/__https:/a.org/files/f.csv__;!!AbC!xyz$", "https://a.org/files/f.csv"),
+    ("https://imsva91-ctp.trendmicro.com/wis/clicktime/v1/query?url=https%3a%2f%2fa.org%2ff.csv&umid=abc&auth=def", "https://a.org/f.csv"),
+    ("https://linkprotect.cudasvc.com/url?amp;a=https%3a%2f%2fa.org%2ff.json", "https://a.org/f.json"),
+    ("https://eur01.safelinks.protection.outlook.com/?url=" + "https%3A%2F%2Feur01.safelinks.protection.outlook.com%2F%3Furl%3Dhttps%253A%252F%252Fa.org%252Ff.csv", "https://a.org/f.csv"),
+])
+def test_known_wrappers_are_unwrapped(wrapped, target):
+    assert hpttxt.unwrap_link(wrapped) == target
+
+
+@pytest.mark.parametrize("url", [
+    "https://a.org/f.csv",
+    "https://protect-us.mimecast.com/s/AbCdEf?domain=a.org",  # the target cannot be read from a Mimecast link
+    "https://urldefense.com/v3/__https://a.org/f*20x.csv__;JQ!!AbC$",  # "*" codes need the tail; left wrapped
+    "https://nam02.safelinks.protection.outlook.com/?url=javascript%3Aalert(1)",  # only an http(s) target replaces it
+    "https://nam02.safelinks.protection.outlook.com/?url=https%3A%2F%2Fa.org%2Fx%0Ay.csv",  # nor one with a control character
+    "https://urldefense.com/v3/__https://a.org/f.csv__$x",  # no "__;" ending
+])
+def test_other_links_are_not_unwrapped(url):
+    assert hpttxt.unwrap_link(url) == url
+
+
+def test_a_query_part_with_an_encoded_email_is_dropped_and_the_rest_of_the_link_is_kept():
+    assert hpttxt.drop_email_params("https://a.org/f.csv?v=2&to=jane%40a.org&x=1") == "https://a.org/f.csv?v=2&x=1"
+    assert hpttxt.drop_email_params("https://a.org/f.csv#u=jane%2540a.org") == "https://a.org/f.csv"
+    assert hpttxt.drop_email_params("https://cdn.w.org/files/west-mercy@2024.csv?v=1") == "https://cdn.w.org/files/west-mercy@2024.csv?v=1"
+    wrapped_mimecast = "https://protect-us.mimecast.com/s/AbC?domain=a.org&r=jane%40a.org"
+    row = entry(f"location-name: A\nsource-page-url: https://a.org\nmrf-url: {wrapped_mimecast}\n")[0].as_dict()
+    assert row["mrf_url"] == "https://protect-us.mimecast.com/s/AbC?domain=a.org"

@@ -10,10 +10,11 @@ import requests
 from urllib3.response import HTTPResponse
 from hpthub import cli, download
 
+from types import SimpleNamespace
+
 @pytest.fixture
 def mock_http(tmp_path, monkeypatch):
     monkeypatch.setattr(download, "DOWNLOAD_DIR", tmp_path)
-    monkeypatch.setattr(download, "MANIFEST", tmp_path / "manifest.csv")
 
     with patch.object(requests.Session, "send") as send:
         yield send
@@ -49,7 +50,6 @@ def test_lookup_matched_urls(tmp_path, monkeypatch):
 
 def test_skip_detects_same_size_corruption(tmp_path, monkeypatch):
     monkeypatch.setattr(download, "DOWNLOAD_DIR", tmp_path)
-    monkeypatch.setattr(download, "MANIFEST", tmp_path / "manifest.csv")
 
     path = tmp_path / "prices.csv"
     path.write_bytes(b"abc")
@@ -78,7 +78,7 @@ def test_404_is_logged(mock_http, tmp_path):
 
     assert not (tmp_path / "a.csv").exists()
 
-    with download.MANIFEST.open(encoding="utf-8", newline="") as file:
+    with (tmp_path / "manifest.csv").open(encoding="utf-8", newline="") as file:
         row = next(csv.DictReader(file))
 
     assert row["http_status"] == "404"
@@ -205,7 +205,7 @@ def test_retry_after_on_429():
             retry.sleep(limited)
             sleep.assert_called_once_with(2)
 
-def test_cli_dry_run(mock_http, monkeypatch, capsys):
+def test_cli_dry_run(mock_http, monkeypatch, capsys, tmp_path):
     url = "https://example.org/a.csv"
 
     monkeypatch.setattr(
@@ -216,7 +216,7 @@ def test_cli_dry_run(mock_http, monkeypatch, capsys):
 
     assert capsys.readouterr().out.strip() == f"042012: {url}"
     mock_http.assert_not_called()
-    assert not download.MANIFEST.exists()
+    assert not (tmp_path / "manifest.csv").exists()
 
 def test_cli_blocks_downloads_in_ci(mock_http, monkeypatch):
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
@@ -237,3 +237,139 @@ def test_reject_invalid_zip(mock_http, tmp_path):
         )
 
     assert not (tmp_path / "a.zip").exists()
+
+def test_low_disk_space(mock_http, tmp_path):
+    reply = response(200, b"abc", {"Content-Length": "3"})
+    mock_http.return_value = reply
+
+    with patch.object(download.shutil, "disk_usage") as usage:
+        usage.return_value.free = download.MIN_FREE_SPACE + 2
+
+        with patch.object(reply, "iter_content") as chunks:
+            with pytest.raises(download.DiskSpaceError):
+                download.download_mrf(
+                    "042012", "https://example.org/a.csv", "a.csv"
+                )
+
+            chunks.assert_not_called()
+
+        assert not (tmp_path / "a.csv").exists()
+        assert not list(tmp_path.glob("*.part"))
+        assert "Insufficient disk space" in (
+            tmp_path / "manifest.csv"
+        ).read_text()
+
+@pytest.mark.parametrize("encoding", ["identity", "gzip"])
+def test_disk_full_mid_download(mock_http, tmp_path, monkeypatch, encoding):
+    monkeypatch.setattr(download, "CHUNK_SIZE", 3)
+    monkeypatch.setattr(download, "DISK_CHECK_INTERVAL", 3)
+
+    body = b"abcdef"
+
+    if encoding == "gzip":
+        body = gzip.compress(body)
+
+    mock_http.return_value = response(200, body, {
+        "Content-Encoding": encoding,
+        "Content-Length": str(len(body)),
+        "Accept-Ranges": "bytes",
+        "ETag": '"v1"',
+    })
+
+    with patch.object(download.shutil, "disk_usage") as usage:
+        usage.side_effect = [
+            SimpleNamespace(free=download.MIN_FREE_SPACE + n)
+            for n in (100, 100, 0)
+        ]
+
+        with pytest.raises(download.DiskSpaceError):
+            download.download_mrf(
+                "042012", "https://example.org/a.csv", "a.csv"
+            )
+
+    files = {path.name for path in tmp_path.iterdir()}
+    partial = [name for name in files if name.endswith(".part")]
+
+    if encoding == "identity":
+        assert len(partial) == 1
+        assert any(name.endswith(".etag") for name in files)
+        assert (tmp_path / partial[0]).read_bytes() == b"abc"
+    else:
+        assert files == {"manifest.csv"}
+
+    with (tmp_path / "manifest.csv").open(encoding="utf-8") as file:
+        row = next(csv.DictReader(file))
+
+    assert row["bytes"] == "3"
+    assert "Insufficient disk space" in row["error"]
+
+def test_cli_custom_output(mock_http, tmp_path, monkeypatch):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+
+    url = "https://example.org/a.csv"
+    monkeypatch.setattr(download, "get_mrf_urls", lambda ccn: {url: "csv"})
+
+    out = tmp_path / "custom downloads"
+    args = ["download", "--ccn", "042012", "--out", str(out)]
+
+    cli.main(args + ["--dry-run"])
+    mock_http.assert_not_called()
+    assert not out.exists()
+
+    mock_http.return_value = response(
+        200, b"abc", {"Content-Length": "3"}
+    )
+
+    cli.main(args)
+    cli.main(args)
+
+    assert mock_http.call_count == 1
+    assert set(tmp_path.iterdir()) == {out}
+
+    path, = out.glob("042012_*.csv")
+    assert path.read_bytes() == b"abc"
+
+    with (out / "manifest.csv").open(encoding="utf-8") as file:
+        rows = list(csv.DictReader(file))
+
+    assert len(rows) == 1
+    assert rows[0]["path"] == str(path.resolve())
+    assert rows[0]["sha256"] == download.calculate_sha256(path)
+
+def test_disk_full_without_resume_support(mock_http, tmp_path, monkeypatch):
+    monkeypatch.setattr(download, "CHUNK_SIZE", 3)
+    monkeypatch.setattr(download, "DISK_CHECK_INTERVAL", 3)
+
+    mock_http.return_value = response(200, b"abcdef", {"Content-Length": "6"})
+
+    with patch.object(download.shutil, "disk_usage") as usage:
+        usage.side_effect = [
+            SimpleNamespace(free=download.MIN_FREE_SPACE + n)
+            for n in (100, 100, 0)
+        ]
+
+        with pytest.raises(download.DiskSpaceError):
+            download.download_mrf(
+                "042012", "https://example.org/a.csv", "a.csv"
+            )
+
+    assert {path.name for path in tmp_path.iterdir()} == {"manifest.csv"}
+
+def test_min_free_gb_option(mock_http, tmp_path):
+    mock_http.side_effect = [
+        response(200, b"abc", {"Content-Length": "3"}) for _ in range(2)
+    ]
+
+    with patch.object(download.shutil, "disk_usage") as usage:
+        usage.return_value.free = 1_000_000_000
+
+        with pytest.raises(download.DiskSpaceError):
+            download.download_mrf(
+                "042012", "https://example.org/a.csv", "a.csv"
+            )
+
+        path = download.download_mrf(
+            "042012", "https://example.org/a.csv", "a.csv", min_free_gb=0.5
+        )
+
+    assert path.read_bytes() == b"abc"
