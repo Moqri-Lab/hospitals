@@ -24,7 +24,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass, field, asdict
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 KNOWN_KEYS = ("location-name", "source-page-url", "mrf-url", "contact-name", "contact-email")
 REQUIRED_KEYS = ("location-name", "source-page-url", "mrf-url", "contact-name", "contact-email")
@@ -117,6 +117,65 @@ def scrub_emails(text: str) -> str:
     return _EMAIL.sub("[email removed]", text)
 
 
+# Email-security services rewrite the links in an email they scan. A hospital that copies its price-file link out of such
+# an email lists the wrapper in its cms-hpt.txt, and the wrapper can carry the address of the person it was sent to (#101).
+_WRAPPED_TARGET_PARAM = {"safelinks.protection.outlook.com": "url", "linkprotect.cudasvc.com": "a"}
+
+
+def _query_value(query: str, key: str) -> str:
+    for pair in query.split("&"):
+        k, _, v = pair.partition("=")
+        if k == key:
+            return unquote(v)
+    return ""
+
+
+def _wrapped_target(url: str) -> str:
+    try:
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower()
+    except ValueError:
+        return ""
+    for wrapper, key in _WRAPPED_TARGET_PARAM.items():
+        if host == wrapper or host.endswith("." + wrapper):
+            return _query_value(parts.query, key)
+    if host == "urldefense.proofpoint.com" and parts.path.startswith("/v2/url"):
+        u = _query_value(parts.query, "u")
+        return unquote(u.replace("-", "%").replace("_", "/")) if u else ""
+    if host == "urldefense.com" and parts.path.startswith("/v3/__"):
+        inner = url.split("/v3/__", 1)[1].split("__;", 1)[0]
+        return "" if "*" in inner else inner  # a "*" stands for a character encoded in the tail; leave those wrapped
+    return ""
+
+
+def unwrap_link(url: str) -> str:
+    """https://nam02.safelinks.protection.outlook.com/?url=https%3A%2F%2Fa.org%2Ff.csv&data=... -> https://a.org/f.csv.
+
+    Microsoft SafeLinks, Barracuda and Proofpoint links are replaced by the link they wrap, so the site links to (and the
+    crawl checks) the hospital's own file. A wrapper whose target cannot be read, such as Mimecast's, is kept."""
+    for _ in range(3):  # a wrapped wrapper
+        target = _wrapped_target(url)
+        if not (target.lower().startswith(("http://", "https://")) and _has_host(target)):
+            break
+        url = target
+    return url
+
+
+def drop_email_params(url: str) -> str:
+    """https://a.org/f.csv?x=1&to=jane%40a.org -> https://a.org/f.csv?x=1: a query or fragment part that holds an email
+    address, even percent-encoded (%40 for @), is not published. An @ in the path is left alone (#126)."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return url
+
+    def keep(text: str) -> str:
+        return "&".join(p for p in text.split("&") if not _EMAIL.search(unquote(unquote(p))))
+
+    query, fragment = keep(parts.query), keep(parts.fragment)
+    return url if (query, fragment) == (parts.query, parts.fragment) else parts._replace(query=query, fragment=fragment).geturl()
+
+
 _CONTACT_LABEL = re.compile(r"\s*\bcontact[-_ ]?(?:name|email)\s*:.*$", re.I | re.S)
 
 
@@ -149,7 +208,7 @@ class HptEntry:
         d["issues"] = "; ".join(self.issues)
         d["location_name"] = strip_contact(d["location_name"])
         for k in ("source_page_url", "mrf_url"):
-            d[k] = strip_userinfo(d[k])  # a link keeps its path (an "@" there is not an address)
+            d[k] = drop_email_params(strip_userinfo(d[k]))  # a link keeps its path (an "@" there is not an address)
         return {k: scrub_emails(v) if isinstance(v, str) and k not in ("source_page_url", "mrf_url") else v for k, v in d.items()}
 
 
@@ -254,6 +313,12 @@ def parse(text: str) -> HptFile:
                     e.issues.append(f"missing {k}")
             e.source_page_url = _web_url(e.source_page_url, "source-page-url", e.issues)
             e.mrf_url = _web_url(e.mrf_url, "mrf-url", e.issues)
+            for attr, key in (("source_page_url", "source-page-url"), ("mrf_url", "mrf-url")):
+                value = getattr(e, attr)
+                unwrapped = unwrap_link(value)
+                if unwrapped != value:
+                    e.issues.append(f"{key} was an email-security link; unwrapped")
+                    setattr(e, attr, unwrapped)
             entries.append(e)
         cur.clear()
 
