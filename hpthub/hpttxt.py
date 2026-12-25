@@ -120,12 +120,13 @@ def scrub_emails(text: str) -> str:
 # Email-security services rewrite the links in an email they scan. A hospital that copies its price-file link out of such
 # an email lists the wrapper in its cms-hpt.txt, and the wrapper can carry the address of the person it was sent to (#101).
 _WRAPPED_TARGET_PARAM = {"safelinks.protection.outlook.com": "url", "linkprotect.cudasvc.com": "a"}
+_ONE_SLASH_SCHEME = re.compile(r"^(https?):/(?!/)", re.I)
 
 
 def _query_value(query: str, key: str) -> str:
     for pair in query.split("&"):
         k, _, v = pair.partition("=")
-        if k == key:
+        if k.removeprefix("amp;") == key:  # a link copied out of HTML can keep "&amp;"
             return unquote(v)
     return ""
 
@@ -139,23 +140,32 @@ def _wrapped_target(url: str) -> str:
     for wrapper, key in _WRAPPED_TARGET_PARAM.items():
         if host == wrapper or host.endswith("." + wrapper):
             return _query_value(parts.query, key)
+    if host.endswith("trendmicro.com") and parts.path.startswith("/wis/clicktime"):
+        return _query_value(parts.query, "url")
     if host == "urldefense.proofpoint.com" and parts.path.startswith("/v2/url"):
         u = _query_value(parts.query, "u")
         return unquote(u.replace("-", "%").replace("_", "/")) if u else ""
     if host == "urldefense.com" and parts.path.startswith("/v3/__"):
-        inner = url.split("/v3/__", 1)[1].split("__;", 1)[0]
-        return "" if "*" in inner else inner  # a "*" stands for a character encoded in the tail; leave those wrapped
+        rest = url.split("/v3/__", 1)[1]
+        if "__;" not in rest:
+            return ""
+        inner = rest.split("__;", 1)[0]
+        if "*" in inner:  # a "*" stands for a character encoded in the tail; leave those wrapped
+            return ""
+        return _ONE_SLASH_SCHEME.sub(r"\1://", inner)
     return ""
 
 
 def unwrap_link(url: str) -> str:
     """https://nam02.safelinks.protection.outlook.com/?url=https%3A%2F%2Fa.org%2Ff.csv&data=... -> https://a.org/f.csv.
 
-    Microsoft SafeLinks, Barracuda and Proofpoint links are replaced by the link they wrap, so the site links to (and the
-    crawl checks) the hospital's own file. A wrapper whose target cannot be read, such as Mimecast's, is kept."""
+    Microsoft SafeLinks, Barracuda, Trend Micro and Proofpoint links are replaced by the link they wrap, so the site links
+    to (and the crawl checks) the hospital's own file. A wrapper whose target cannot be read, such as Mimecast's, is kept,
+    and so is one whose target would not pass the same checks as any other link (control characters, no host, not http)."""
     for _ in range(3):  # a wrapped wrapper
         target = _wrapped_target(url)
-        if not (target.lower().startswith(("http://", "https://")) and _has_host(target)):
+        rejected: list[str] = []
+        if not target or _web_url(target, "wrapped link", rejected) != target or rejected:
             break
         url = target
     return url

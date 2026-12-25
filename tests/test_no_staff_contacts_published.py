@@ -155,7 +155,7 @@ def test_a_contact_label_inside_a_location_name_is_cut_before_publishing():
 
 
 SAFELINKS = ("https://nam02.safelinks.protection.outlook.com/?url=https%3A%2F%2Fa.org%2Fwp-content%2F12-3456789_a_standardcharges.csv"
-             "&data=05%7C02%7Cjane.doe%40a-rehab.com%7Ccb0f%7C0&sdata=abc%3D&reserved=0")
+             "&data=05%7C02%7Cjane.doe%40example.org%7Ccb0f%7C0&sdata=abc%3D&reserved=0")
 
 
 def test_an_email_security_link_is_replaced_by_the_link_it_wraps():
@@ -169,6 +169,9 @@ def test_an_email_security_link_is_replaced_by_the_link_it_wraps():
     ("https://linkprotect.cudasvc.com/url?a=https%3a%2f%2fa.org%2ff.json&c=E,1,xyz&typo=1", "https://a.org/f.json"),
     ("https://urldefense.proofpoint.com/v2/url?u=https-3A__a.org_files_f.csv&d=DwMF&c=x&r=y", "https://a.org/files/f.csv"),
     ("https://urldefense.com/v3/__https://a.org/files/f.csv__;!!AbC!xyz$", "https://a.org/files/f.csv"),
+    ("https://urldefense.com/v3/__https:/a.org/files/f.csv__;!!AbC!xyz$", "https://a.org/files/f.csv"),
+    ("https://imsva91-ctp.trendmicro.com/wis/clicktime/v1/query?url=https%3a%2f%2fa.org%2ff.csv&umid=abc&auth=def", "https://a.org/f.csv"),
+    ("https://linkprotect.cudasvc.com/url?amp;a=https%3a%2f%2fa.org%2ff.json", "https://a.org/f.json"),
     ("https://eur01.safelinks.protection.outlook.com/?url=" + "https%3A%2F%2Feur01.safelinks.protection.outlook.com%2F%3Furl%3Dhttps%253A%252F%252Fa.org%252Ff.csv", "https://a.org/f.csv"),
 ])
 def test_known_wrappers_are_unwrapped(wrapped, target):
@@ -180,6 +183,8 @@ def test_known_wrappers_are_unwrapped(wrapped, target):
     "https://protect-us.mimecast.com/s/AbCdEf?domain=a.org",  # the target cannot be read from a Mimecast link
     "https://urldefense.com/v3/__https://a.org/f*20x.csv__;JQ!!AbC$",  # "*" codes need the tail; left wrapped
     "https://nam02.safelinks.protection.outlook.com/?url=javascript%3Aalert(1)",  # only an http(s) target replaces it
+    "https://nam02.safelinks.protection.outlook.com/?url=https%3A%2F%2Fa.org%2Fx%0Ay.csv",  # nor one with a control character
+    "https://urldefense.com/v3/__https://a.org/f.csv__$x",  # no "__;" ending
 ])
 def test_other_links_are_not_unwrapped(url):
     assert hpttxt.unwrap_link(url) == url
