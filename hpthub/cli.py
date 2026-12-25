@@ -99,9 +99,14 @@ def cmd_s3_download(a):
 
     if os.getenv("GITHUB_ACTIONS") and not a.dry_run:
         sys.exit("MRF downloads must be run locally.")
+    if a.prune and (a.ccn or a.limit):
+        sys.exit("--prune deletes files that are not in the plan, so it cannot be combined with "
+                 "--ccn or --limit. Use --state (or no filter) with --prune.")
 
-    items = s3d.plan(states=a.state, ccns=a.ccn, limit=a.limit, prefix=a.prefix)
-    if not items:
+    skipped = []
+    items = s3d.plan(states=a.state, ccns=a.ccn, limit=a.limit, prefix=a.prefix,
+                     exclude_ccns=a.exclude_ccn, skipped=skipped)
+    if not items and not a.prune:
         sys.exit("No matched price-file links for that selection.")
 
     if a.dry_run:
@@ -113,12 +118,25 @@ def cmd_s3_download(a):
         total = sum(it.catalog_bytes for it in items) / 1e9
         print(f"\n{hospitals} hospitals, {len(items)} files ({links} distinct links), "
               f"about {total:,.1f} GB by the catalog (real sizes are often larger, see #116).")
+        if skipped:
+            print(f"Left out {len(skipped)} link(s) that could carry an email address (#101): "
+                  + ", ".join(sorted({c for c, _ in skipped})))
+        if a.prune:
+            print("\nFiles in S3 that --prune would delete:")
+            removed = s3d.prune(items, s3=s3d.s3_client(a.profile, a.region), bucket=a.bucket,
+                                prefix=a.prefix, states=a.state, dry_run=True)
+            print(f"{len(removed)} file(s) would be deleted. Nothing was changed.")
         return
 
     s3 = s3d.s3_client(a.profile, a.region)
-    results = s3d.run(items, s3=s3, bucket=a.bucket, prefix=a.prefix, workers=a.workers)
-    print(s3d.summary(results))
-    print(f"Manifest: s3://{a.bucket}/{a.prefix}/manifest.csv")
+    if a.prune:
+        removed = s3d.prune(items, s3=s3, bucket=a.bucket, prefix=a.prefix, states=a.state)
+        print(f"Pruned {len(removed)} file(s) that are no longer in the plan.")
+    selection = {"state": a.state, "ccn": a.ccn, "limit": a.limit, "exclude_ccn": a.exclude_ccn}
+    results = s3d.run(items, s3=s3, bucket=a.bucket, prefix=a.prefix, workers=a.workers,
+                      selection=selection)
+    print(s3d.summary(results, skipped))
+    print(f"Manifest: s3://{a.bucket}/{a.prefix}/manifest.csv  Run record: s3://{a.bucket}/{a.prefix}/snapshot.json")
 
 
 def main(argv=None):
@@ -169,6 +187,11 @@ def main(argv=None):
     s.add_argument("--state", nargs="+", default=[], help="Two-letter states, e.g. MA")
     s.add_argument("--ccn", nargs="+", default=[], help="One or more hospital CCNs")
     s.add_argument("--limit", type=int, default=None, help="Only the first N files of the selection")
+    s.add_argument("--exclude-ccn", nargs="+", default=[],
+                   help="Leave these hospitals out, e.g. known wrong matches (#137)")
+    s.add_argument("--prune", action="store_true",
+                   help="Delete files in S3 (and their manifest rows) that are no longer in the plan; "
+                        "with --dry-run, only list them")
     s.add_argument("--dry-run", action="store_true",
                    help="List what would be downloaded; no AWS access or downloads")
     s.add_argument("--workers", type=int, default=4, help="Parallel downloads (default: 4)")

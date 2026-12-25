@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import json
+import subprocess
 import hashlib
 import io
 import re
@@ -38,6 +40,8 @@ from .http import session
 ROOT = Path(__file__).resolve().parent.parent
 MRF_FILE = ROOT / "data" / "discovery" / "hospital_mrfs.csv"
 HOSPITALS_FILE = ROOT / "data" / "registry" / "hospitals.csv"
+CATALOG_FILE = ROOT / "data" / "catalog.csv"
+SITE_FILE = ROOT / "data.json"
 
 BUCKET = "hospital-price-transparency-uploads"
 PREFIX = "mrf"
@@ -46,12 +50,19 @@ REGION = "us-east-1"
 CHUNK_SIZE = 1024 * 1024          # bytes read from the hospital's server at a time
 PART_SIZE = 64 * 1024 * 1024      # S3 multipart part size: 64 MiB x 10,000 parts = 640 GiB max
 MANIFEST_EVERY = 10               # save the manifest to S3 after this many finished files
+DATAVERSE_FILE_LIMIT = 2_500_000_000   # Harvard Dataverse per-file upload limit (#135)
 
 MANIFEST_FIELDS = [
     "ccn", "state", "mrf_url", "s3_key", "status", "bytes", "gz_bytes", "sha256",
     "http_status", "content_type", "seconds", "error", "finished_at",
+    "match_status", "match_score", "txt_check", "catalog_commit",
 ]
 BOT_CHECK_HOSTS = ("validate.perfdrive.com", "captcha-delivery.com", "hcaptcha.com")
+# Email-security wrappers around a link, which can carry the address of whoever got the email
+# (#101, #126). Such links are left out of the snapshot until the crawler unwraps them.
+WRAPPER_HOSTS = ("safelinks.protection.outlook.com", "urldefense.com", "urldefense.proofpoint.com",
+                 "linkprotect.cudasvc.com")
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 
 
 @dataclass
@@ -62,6 +73,9 @@ class Item:
     fmt: str
     key: str
     catalog_bytes: int = 0
+    match_status: str = ""
+    match_score: str = ""
+    txt_check: str = ""
 
 
 @dataclass
@@ -75,6 +89,7 @@ class Result:
     content_type: str = ""
     seconds: float = 0.0
     error: str = ""
+    catalog_commit: str = ""
 
     def row(self) -> dict:
         return {
@@ -85,6 +100,8 @@ class Result:
             "content_type": self.content_type, "seconds": round(self.seconds, 3),
             "error": self.error,
             "finished_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+            "match_status": self.item.match_status, "match_score": self.item.match_score,
+            "txt_check": self.item.txt_check, "catalog_commit": self.catalog_commit,
         }
 
 
@@ -114,6 +131,23 @@ def _states() -> dict[str, str]:
         return {r["ccn"]: (r.get("state") or "").strip().upper() for r in csv.DictReader(f)}
 
 
+def _txt_checks() -> dict[tuple[str, str], str]:
+    if not CATALOG_FILE.exists():
+        return {}
+    with CATALOG_FILE.open(encoding="utf-8-sig", newline="") as f:
+        return {(r["ccn"], r["mrf_url"].strip()): r.get("txt_check", "") for r in csv.DictReader(f)}
+
+
+def unsafe_link(url: str) -> str:
+    """Why a link must not go into the snapshot, or "" if it is fine."""
+    host = (urlsplit(url).hostname or "").lower()
+    if any(host == h or host.endswith("." + h) for h in WRAPPER_HOSTS):
+        return f"email-security wrapper link ({host}), see #101"
+    if EMAIL.search(unquote(url)):
+        return "link contains an email address, see #101"
+    return ""
+
+
 def _safe_name(name: str) -> str:
     name = unquote(name).strip()
     name = re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("._")
@@ -132,11 +166,18 @@ def file_name(url: str, fmt: str, ccn: str, hint: str = "") -> str:
     return name
 
 
-def plan(*, states=None, ccns=None, limit=None, prefix=PREFIX) -> list[Item]:
-    """Every matched price-file link, as S3 keys, filtered by state and CCN."""
+def plan(*, states=None, ccns=None, limit=None, prefix=PREFIX, exclude_ccns=None,
+         skipped=None) -> list[Item]:
+    """Every matched price-file link, as S3 keys, filtered by state and CCN.
+
+    Links for exclude_ccns (e.g. known wrong matches, #137) and links that could carry an
+    email address (#101) are left out; the latter are appended to `skipped` as (ccn, reason).
+    """
     states = {s.strip().upper() for s in states or [] if s.strip()}
     ccns = {c.strip() for c in ccns or [] if c.strip()}
+    exclude = {c.strip() for c in exclude_ccns or [] if c.strip()}
     state_of = _states()
+    txt_check = _txt_checks()
     items: list[Item] = []
     seen: set[tuple[str, str]] = set()
     names: dict[str, set[str]] = {}
@@ -147,9 +188,14 @@ def plan(*, states=None, ccns=None, limit=None, prefix=PREFIX) -> list[Item]:
             if not url or not row["match_status"].startswith("matched") or (ccn, url) in seen:
                 continue
             state = state_of.get(ccn, "") or "XX"
-            if states and state not in states or ccns and ccn not in ccns:
+            if states and state not in states or ccns and ccn not in ccns or ccn in exclude:
                 continue
             seen.add((ccn, url))
+            reason = unsafe_link(url)
+            if reason:
+                if skipped is not None:
+                    skipped.append((ccn, reason))
+                continue
             fmt = row.get("mrf_format", "").strip().lower()
             name = file_name(url, fmt, ccn, row.get("mrf_filename", ""))
             used = names.setdefault(ccn, set())
@@ -160,7 +206,8 @@ def plan(*, states=None, ccns=None, limit=None, prefix=PREFIX) -> list[Item]:
             used.add(name.lower())
             size = row.get("mrf_bytes", "").strip()
             items.append(Item(ccn, state, url, fmt, f"{prefix}/{state}/{ccn}/{name}.gz",
-                              int(float(size)) if size else 0))
+                              int(float(size)) if size else 0, row["match_status"],
+                              row.get("match_score", ""), txt_check.get((ccn, url), "")))
 
     items.sort(key=lambda i: (i.state, i.ccn, i.key))
     return items[:limit] if limit else items
@@ -205,6 +252,11 @@ class Manifest:
                 if row["mrf_url"] == url and row["status"] in ("uploaded", "copied") and row["s3_key"]:
                     return row["s3_key"]
         return ""
+
+    def remove(self, row_id: str) -> None:
+        with self.lock:
+            self.rows.pop(row_id, None)
+            self.pending += 1
 
     def row_for_key(self, key: str) -> dict:
         with self.lock:
@@ -344,8 +396,9 @@ def stream_to_s3(s3, bucket: str, item: Item, http, result: Result) -> None:
     result.sha256 = sha.hexdigest()
 
 
-def process(s3, bucket: str, item: Item, manifest: Manifest, http_factory=None) -> Result:
-    result = Result(item)
+def process(s3, bucket: str, item: Item, manifest: Manifest, http_factory=None,
+            catalog_commit: str = "") -> Result:
+    result = Result(item, catalog_commit=catalog_commit)
     start = time.perf_counter()
     try:
         head = _exists(s3, bucket, item.key)
@@ -358,6 +411,7 @@ def process(s3, bucket: str, item: Item, manifest: Manifest, http_factory=None) 
             result.bytes = int(raw) if str(raw).isdigit() else 0
             result.http_status = prev.get("http_status", "")
             result.content_type = prev.get("content_type", "")
+            result.catalog_commit = prev.get("catalog_commit") or catalog_commit
             return result
         source = manifest.uploaded_key_for(item.url)
         if source and source != item.key and _exists(s3, bucket, source) is not None:
@@ -392,8 +446,83 @@ def s3_client(profile: str | None = None, region: str = REGION):
     return boto3.Session(profile_name=profile, region_name=region).client("s3")
 
 
+def catalog_info() -> dict:
+    """Which catalog the plan came from: the last commit that changed the price-file links."""
+    def git(*args: str) -> str:
+        try:
+            return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True,
+                                  timeout=30).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return ""
+    rel = str(MRF_FILE.relative_to(ROOT)) if MRF_FILE.is_relative_to(ROOT) else str(MRF_FILE)
+    info = {"catalog_commit": git("log", "-1", "--format=%H", "--", rel),
+            "catalog_has_local_changes": bool(git("status", "--porcelain", "--", rel)),
+            "catalog_built_at": ""}
+    try:
+        info["catalog_built_at"] = json.loads(SITE_FILE.read_text())["generated_at"]
+    except (OSError, ValueError, KeyError):
+        pass
+    return info
+
+
+def prune(items: list[Item], *, s3, bucket: str = BUCKET, prefix: str = PREFIX, states=None,
+          dry_run: bool = False, log=print) -> list[str]:
+    """Make S3 match the plan: delete objects and manifest rows the plan no longer has.
+
+    Only looks under the given states (all states when none are given), so files of other
+    states are never touched. Use it after excluding wrong matches (#137) or a catalog fix.
+    """
+    manifest = Manifest(s3, bucket, f"{prefix}/manifest.csv").load()
+    keep_keys = {it.key for it in items}
+    keep_links = {(it.ccn, it.url) for it in items}
+    scope = sorted({s.strip().upper() for s in states or [] if s.strip()})
+    prefixes = [f"{prefix}/{st}/" for st in scope] or [f"{prefix}/"]
+    removed: list[str] = []
+
+    for pre in prefixes:
+        for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=pre):
+            for obj in page.get("Contents", []):
+                key = obj["Key"]
+                if key.count("/") < 3 or key in keep_keys:       # manifest.csv, snapshot.json, kept files
+                    continue
+                removed.append(key)
+                log(f"{'would delete' if dry_run else 'deleted':12} s3://{bucket}/{key}")
+                if not dry_run:
+                    s3.delete_object(Bucket=bucket, Key=key)
+
+    for row_id, row in list(manifest.rows.items()):
+        if scope and row["state"] not in scope:
+            continue
+        if row["s3_key"] in keep_keys or (not row["s3_key"] and (row["ccn"], row["mrf_url"]) in keep_links):
+            continue
+        if row_id not in removed:
+            log(f"{'would drop' if dry_run else 'dropped':12} manifest row {row['ccn']} {row['s3_key'] or row['mrf_url']}")
+        if not dry_run:
+            manifest.remove(row_id)
+    if not dry_run:
+        manifest.save()
+    return removed
+
+
+def write_snapshot(s3, bucket: str, prefix: str, run_info: dict) -> None:
+    """Record each run, and the catalog it used, in <prefix>/snapshot.json."""
+    key = f"{prefix}/snapshot.json"
+    try:
+        doc = json.loads(s3.get_object(Bucket=bucket, Key=key)["Body"].read())
+    except s3.exceptions.NoSuchKey:
+        doc = {"runs": []}
+    doc.setdefault("runs", []).append(run_info)
+    doc["latest"] = run_info
+    s3.put_object(Bucket=bucket, Key=key, Body=json.dumps(doc, indent=2).encode("utf-8"),
+                  ContentType="application/json")
+
+
 def run(items: list[Item], *, s3, bucket: str = BUCKET, prefix: str = PREFIX, workers: int = 4,
-        http_factory=None, log=print) -> list[Result]:
+        http_factory=None, log=print, catalog: dict | None = None, selection: dict | None = None
+        ) -> list[Result]:
+    catalog = catalog_info() if catalog is None else catalog
+    commit = catalog.get("catalog_commit", "")
+    started = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     manifest = Manifest(s3, bucket, f"{prefix}/manifest.csv").load()
     results: list[Result] = []
 
@@ -412,19 +541,27 @@ def run(items: list[Item], *, s3, bucket: str = BUCKET, prefix: str = PREFIX, wo
 
     try:
         with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-            futures = [pool.submit(process, s3, bucket, it, manifest, http_factory) for it in first.values()]
+            futures = [pool.submit(process, s3, bucket, it, manifest, http_factory, commit)
+                       for it in first.values()]
             for f in as_completed(futures):
                 results.append(f.result())
                 report(results[-1])
         for it in later:
-            results.append(process(s3, bucket, it, manifest, http_factory))
+            results.append(process(s3, bucket, it, manifest, http_factory, commit))
             report(results[-1])
     finally:
         manifest.save()
+        counts: dict[str, int] = {}
+        for r in results:
+            counts[r.status] = counts.get(r.status, 0) + 1
+        write_snapshot(s3, bucket, prefix, {
+            **catalog, "selection": selection or {}, "started_at": started,
+            "finished_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+            "files": len(results), "counts": counts})
     return results
 
 
-def summary(results: list[Result]) -> str:
+def summary(results: list[Result], skipped: list | None = None) -> str:
     by = {}
     for r in results:
         by[r.status] = by.get(r.status, 0) + 1
@@ -435,4 +572,12 @@ def summary(results: list[Result]) -> str:
     got = sum(r.bytes for r in results if r.status == "uploaded") / 1e6
     speed = f", {got / secs:,.1f} MB/s per download" if secs else ""
     parts = ", ".join(f"{n} {s}" for s, n in sorted(by.items()))
-    return f"{len(results)} files: {parts}. In S3: {raw:,.2f} GB original, {gz:,.2f} GB gzipped{speed}."
+    lines = [f"{len(results)} files: {parts}. In S3: {raw:,.2f} GB original, {gz:,.2f} GB gzipped{speed}."]
+    big = [r for r in done if r.gz_bytes > DATAVERSE_FILE_LIMIT]
+    for r in big:
+        lines.append(f"OVER 2.5 GB after gzip (too big for one Dataverse upload, #135): "
+                     f"{r.item.ccn} {r.item.key} ({r.gz_bytes / 1e9:,.2f} GB)")
+    if skipped:
+        lines.append(f"Left out {len(skipped)} link(s) that could carry an email address (#101): "
+                     + ", ".join(sorted({c for c, _ in skipped})))
+    return "\n".join(lines)

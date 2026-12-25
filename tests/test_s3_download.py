@@ -21,8 +21,8 @@ BUCKET = "test-bucket"
 def catalog(tmp_path, monkeypatch):
     mrfs = tmp_path / "hospital_mrfs.csv"
     mrfs.write_text(
-        "ccn,match_status,mrf_url,mrf_format,mrf_filename,mrf_bytes\n"
-        "220001,matched,https://a.org/files/a_standardcharges.csv,csv,,1000\n"
+        "ccn,match_status,mrf_url,mrf_format,mrf_filename,mrf_bytes,match_score\n"
+        "220001,matched,https://a.org/files/a_standardcharges.csv,csv,,1000,0.912\n"
         "220001,matched,https://a.org/files/a_standardcharges.csv,csv,,1000\n"     # duplicate row
         "220001,low-confidence,https://wrong.org/x.csv,csv,,\n"                   # not matched
         "220002,matched-sole,https://b.org/download?id=7,json,b%20prices.json,\n"  # name from server
@@ -30,10 +30,17 @@ def catalog(tmp_path, monkeypatch):
         "220004,matched-city,https://shared.org/system.csv,csv,,\n"
         "220005,matched,https://c.org/dup/prices.csv,csv,,\n"                     # same name twice
         "220005,matched,https://c.org/other/prices.csv,csv,,\n"
-        "050001,matched,https://ca.org/ca.csv,csv,,\n",
+        "050001,matched,https://ca.org/ca.csv,csv,,\n"
+        "673055,matched,https://nam02.safelinks.protection.outlook.com/?url=https%3A%2F%2Fx.org%2Fp.csv&data=05%7Cjane%40x.org,csv,,\n"
+        "673056,matched,https://x.org/files/prices.csv?sent_to=jane%40x.org,csv,,\n",
         encoding="utf-8")
+    catalog_csv = tmp_path / "catalog.csv"
+    catalog_csv.write_text("ccn,mrf_url,txt_check\n220001,https://a.org/files/a_standardcharges.csv,pass\n",
+                           encoding="utf-8")
+    monkeypatch.setattr(s3d, "CATALOG_FILE", catalog_csv)
     hosp = tmp_path / "hospitals.csv"
-    hosp.write_text("ccn,state\n220001,MA\n220002,MA\n220003,MA\n220004,MA\n220005,MA\n050001,CA\n",
+    hosp.write_text("ccn,state\n220001,MA\n220002,MA\n220003,MA\n220004,MA\n220005,MA\n050001,CA\n"
+                    "673055,TX\n673056,TX\n",
                     encoding="utf-8")
     monkeypatch.setattr(s3d, "MRF_FILE", mrfs)
     monkeypatch.setattr(s3d, "HOSPITALS_FILE", hosp)
@@ -80,8 +87,17 @@ def manifest(s3):
     return {(r["ccn"], r["mrf_url"]): r for r in csv.DictReader(io.StringIO(body))}
 
 
+CATALOG = {"catalog_commit": "abc123", "catalog_has_local_changes": False,
+           "catalog_built_at": "2026-12-21T17:14:39+00:00"}
+
+
 def run(items, s3, **kw):
+    kw.setdefault("catalog", CATALOG)
     return s3d.run(items, s3=s3, bucket=BUCKET, log=lambda *_: None, **kw)
+
+
+def put(s3, key, body=b"x"):
+    s3.put_object(Bucket=BUCKET, Key=key, Body=body)
 
 
 # --------------------------------------------------------------------------- planning
@@ -112,6 +128,18 @@ def test_file_name_falls_back_to_ccn_and_hash():
     assert s3d.file_name("https://x.org/a%20b(1).csv", "csv", "1") == "a_b_1_.csv"
 
 
+def test_links_that_could_carry_an_email_are_left_out(catalog):
+    skipped = []
+    ccns = {i.ccn for i in s3d.plan(skipped=skipped)}
+    assert "673055" not in ccns and "673056" not in ccns
+    assert sorted(c for c, _ in skipped) == ["673055", "673056"]
+    assert "wrapper link" in dict(skipped)["673055"] and "email address" in dict(skipped)["673056"]
+
+
+def test_excluded_ccns_are_left_out(catalog):
+    assert "220001" not in {i.ccn for i in s3d.plan(states=["MA"], exclude_ccns=["220001"])}
+
+
 # --------------------------------------------------------------------------- uploads
 
 def test_small_file_is_gzipped_with_checksum_and_manifest(catalog, s3, http):
@@ -130,6 +158,84 @@ def test_small_file_is_gzipped_with_checksum_and_manifest(catalog, s3, http):
     assert row["status"] == "uploaded" and row["http_status"] == "200"
     assert int(row["bytes"]) == len(body) and 0 < int(row["gz_bytes"]) < len(body)
     assert row["sha256"] == hashlib.sha256(body).hexdigest()
+    assert (row["match_status"], row["match_score"], row["txt_check"]) == ("matched", "0.912", "pass")
+    assert row["catalog_commit"] == "abc123"
+
+
+def test_each_run_is_recorded_with_its_catalog_in_snapshot_json(catalog, s3, http):
+    import json
+    routes, _ = http
+    routes["https://a.org/files/a_standardcharges.csv"] = lambda: response(200, b"a,b\n", {"Content-Type": "text/csv"})
+    run(s3d.plan(ccns=["220001"]), s3, selection={"ccn": ["220001"]})
+    run(s3d.plan(ccns=["220001"]), s3, selection={"ccn": ["220001"]})
+
+    doc = json.loads(s3.get_object(Bucket=BUCKET, Key="mrf/snapshot.json")["Body"].read())
+    assert len(doc["runs"]) == 2
+    assert doc["latest"]["catalog_commit"] == "abc123"
+    assert doc["latest"]["catalog_built_at"] == "2026-12-21T17:14:39+00:00"
+    assert doc["latest"]["selection"] == {"ccn": ["220001"]} and doc["latest"]["counts"] == {"skipped": 1}
+
+
+def test_catalog_info_names_the_commit_that_last_changed_the_links():
+    info = s3d.catalog_info()
+    assert set(info) == {"catalog_commit", "catalog_has_local_changes", "catalog_built_at"}
+    assert info["catalog_commit"] == "" or len(info["catalog_commit"]) == 40
+
+
+def test_summary_flags_files_over_the_dataverse_limit(catalog, s3, http, monkeypatch):
+    monkeypatch.setattr(s3d, "DATAVERSE_FILE_LIMIT", 10)
+    routes, _ = http
+    routes["https://a.org/files/a_standardcharges.csv"] = lambda: response(200, os.urandom(500), {"Content-Type": "text/csv"})
+    text = s3d.summary(run(s3d.plan(ccns=["220001"]), s3), skipped=[("673055", "x")])
+    assert "OVER 2.5 GB after gzip" in text and "mrf/MA/220001/a_standardcharges.csv.gz" in text
+    assert "Left out 1 link(s) that could carry an email address (#101): 673055" in text
+
+
+# --------------------------------------------------------------------------- prune
+
+def test_prune_removes_wrong_matches_from_s3_and_the_manifest(catalog, s3, http):
+    routes, _ = http
+    for url in ("https://a.org/files/a_standardcharges.csv", "https://b.org/download?id=7"):
+        routes[url] = lambda: response(200, b"a,b\n", {"Content-Type": "text/csv"})
+    run(s3d.plan(states=["MA"], ccns=["220001", "220002"]), s3)
+    put(s3, "mrf/CA/050001/ca.csv.gz")                     # another state: must stay
+
+    keep = s3d.plan(states=["MA"], exclude_ccns=["220002"])
+    removed = s3d.prune(keep, s3=s3, bucket=BUCKET, states=["MA"], log=lambda *_: None)
+
+    assert removed == ["mrf/MA/220002/b_prices.json.gz"]
+    assert "mrf/MA/220002/b_prices.json.gz" not in objects(s3)
+    assert "mrf/CA/050001/ca.csv.gz" in objects(s3) and "mrf/MA/220001/a_standardcharges.csv.gz" in objects(s3)
+    assert {c for c, _ in manifest(s3)} == {"220001"}
+
+
+def test_prune_dry_run_changes_nothing(catalog, s3, http):
+    routes, _ = http
+    routes["https://b.org/download?id=7"] = lambda: response(200, b"a,b\n", {"Content-Type": "text/csv"})
+    run(s3d.plan(ccns=["220002"]), s3)
+
+    removed = s3d.prune(s3d.plan(states=["MA"], exclude_ccns=["220002"]), s3=s3, bucket=BUCKET,
+                        states=["MA"], dry_run=True, log=lambda *_: None)
+
+    assert removed == ["mrf/MA/220002/b_prices.json.gz"]
+    assert "mrf/MA/220002/b_prices.json.gz" in objects(s3) and ("220002", "https://b.org/download?id=7") in manifest(s3)
+
+
+def test_prune_also_drops_failed_rows_for_excluded_hospitals(catalog, s3, http):
+    routes, _ = http
+    routes["https://b.org/download?id=7"] = lambda: response(429)
+    run(s3d.plan(ccns=["220002"]), s3)
+
+    s3d.prune(s3d.plan(states=["MA"], exclude_ccns=["220002"]), s3=s3, bucket=BUCKET, states=["MA"],
+              log=lambda *_: None)
+
+    assert ("220002", "https://b.org/download?id=7") not in manifest(s3)
+
+
+def test_prune_cannot_be_combined_with_ccn_or_limit(catalog):
+    for extra in (["--ccn", "220001"], ["--limit", "3"]):
+        with pytest.raises(SystemExit, match="cannot be combined"):
+            cli.main(["s3-download", "--state", "MA", "--prune", *extra])
 
 
 def test_large_file_uses_multipart_upload(catalog, s3, http, monkeypatch):
@@ -169,7 +275,8 @@ def test_a_shared_link_is_downloaded_once_and_copied(catalog, s3, http):
 
     assert calls == ["https://shared.org/system.csv"]
     assert sorted(r.status for r in results) == ["copied", "uploaded"]
-    assert objects(s3) == ["mrf/MA/220003/system.csv.gz", "mrf/MA/220004/system.csv.gz", "mrf/manifest.csv"]
+    assert objects(s3) == ["mrf/MA/220003/system.csv.gz", "mrf/MA/220004/system.csv.gz", "mrf/manifest.csv",
+                           "mrf/snapshot.json"]
     rows = manifest(s3)
     assert rows[("220003", "https://shared.org/system.csv")]["sha256"] == \
         rows[("220004", "https://shared.org/system.csv")]["sha256"]
@@ -191,7 +298,7 @@ def test_blocks_are_recorded_and_nothing_is_saved(catalog, s3, http, status, hea
     [result] = run(s3d.plan(ccns=["220001"]), s3)
 
     assert result.status == "failed" and result.error.startswith(message)
-    assert objects(s3) == ["mrf/manifest.csv"]
+    assert objects(s3) == ["mrf/manifest.csv", "mrf/snapshot.json"]
     row = manifest(s3)[("220001", "https://a.org/files/a_standardcharges.csv")]
     assert row["status"] == "failed" and row["s3_key"] == "" and row["error"].startswith(message)
 
@@ -216,7 +323,7 @@ def test_a_truncated_download_leaves_no_object_or_open_upload(catalog, s3, http,
     [result] = run(s3d.plan(ccns=["220001"]), s3)
 
     assert result.status == "failed" and "truncated download" in result.error
-    assert objects(s3) == ["mrf/manifest.csv"]
+    assert objects(s3) == ["mrf/manifest.csv", "mrf/snapshot.json"]
     assert not s3.list_multipart_uploads(Bucket=BUCKET).get("Uploads")
 
 

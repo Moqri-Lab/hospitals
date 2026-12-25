@@ -237,8 +237,23 @@ python -m hpthub s3-download --ccn 220071 220074 --profile hpt
 ```
 
 Other options: `--limit N` (only the first N files), `--workers N`
-(parallel downloads, default 4), `--bucket`, `--prefix` (default
+(parallel downloads, default 4), `--exclude-ccn` (leave hospitals out,
+for example known wrong matches, #137), `--bucket`, `--prefix` (default
 `mrf`) and `--region`.
+
+To remove files that are no longer in the plan, for example after
+excluding a wrong match or fixing the catalog, add `--prune`. It
+deletes those files from S3 and their rows from the manifest, only
+within the states selected. Check first with `--dry-run`, which then
+lists what would be deleted:
+
+```bash
+python -m hpthub s3-download --state MA --exclude-ccn 224044 223029 --prune --dry-run --profile hpt
+python -m hpthub s3-download --state MA --exclude-ccn 224044 223029 --prune --profile hpt
+```
+
+`--prune` cannot be combined with `--ccn` or `--limit`, which would
+make every other file look out of plan.
 
 Files go to `s3://hospital-price-transparency-uploads/mrf/<state>/<ccn>/<file name>.gz`.
 Only links with a confirmed match (`match_status` starting with
@@ -248,9 +263,20 @@ the file is downloaded once and copied inside S3.
 Every attempt is recorded in `mrf/manifest.csv` in the bucket, one row
 per file: CCN, state, source URL, S3 key, status (`uploaded`, `copied`,
 `skipped` or `failed`), original and gzipped size, SHA-256 of the
-original file, HTTP status, content type, seconds and error. A file
+original file, HTTP status, content type, seconds and error, plus the
+catalog's `match_status`, `match_score` and `txt_check` for the link and
+the catalog commit it came from. Each run is also recorded in
+`mrf/snapshot.json`: the last commit that changed the price-file links
+(`data/discovery/hospital_mrfs.csv`), when the catalog was built, the
+selection, start and end times and the counts. A file
 already in S3 is skipped, so an interrupted run can simply be started
 again; a later success replaces an earlier failure in the manifest.
+
+Links that could carry someone's email address are left out until
+the crawler unwraps them (#101): email-security wrappers (Microsoft
+SafeLinks, urldefense, linkprotect.cudasvc.com) and any link containing
+an address. The summary lists the hospitals left out, and flags any file
+still over 2.5 GB after gzip, too big for one Dataverse upload (#135).
 
 Blocks are recorded as they are and not worked around: HTTP 403 and
 429, Cloudflare challenges, redirects to bot-check pages and HTML pages
