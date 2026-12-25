@@ -5,6 +5,8 @@ import csv
 from pathlib import Path
 from .http import session
 
+import shutil
+
 import gzip
 import zipfile
 import zlib
@@ -13,8 +15,9 @@ from urllib3.exceptions import HTTPError
 ROOT = Path(__file__).resolve().parent.parent
 MRF_FILE = ROOT / "data" / "discovery" / "hospital_mrfs.csv"
 DOWNLOAD_DIR = Path.home() / "hospital-downloads"
+MIN_FREE_SPACE = 5_000_000_000
+DISK_CHECK_INTERVAL = 1_000_000_000
 CHUNK_SIZE = 1024 * 1024
-MANIFEST = DOWNLOAD_DIR / "manifest.csv"
 
 FIELDS = [
     "ccn",
@@ -26,6 +29,32 @@ FIELDS = [
     "seconds",
     "error",
 ]
+
+class DiskSpaceError(ValueError):
+    pass
+
+def check_disk_space(directory, required_bytes=0, min_free_space=MIN_FREE_SPACE):
+    free_space = shutil.disk_usage(directory).free
+
+    if free_space < required_bytes + min_free_space:
+        raise DiskSpaceError("Insufficient disk space for download")
+
+    return free_space - min_free_space
+
+def write_chunks(file, chunks, directory, record, min_free_space=MIN_FREE_SPACE):
+    remaining = 0
+
+    for chunk in chunks:
+        if not chunk:
+            continue
+
+        if len(chunk) > remaining:
+            available = check_disk_space(directory, len(chunk), min_free_space)
+            remaining = min(available, DISK_CHECK_INTERVAL)
+
+        file.write(chunk)
+        remaining -= len(chunk)
+        record["bytes"] = file.tell()
 
 def get_mrf_urls(ccn):
     urls = {}
@@ -57,11 +86,12 @@ def calculate_sha256(path):
     return sha256.hexdigest()
 
 def write_manifest(record):
-    DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    manifest = Path(record["path"]).parent / "manifest.csv"
+    manifest.parent.mkdir(parents=True, exist_ok=True)
 
-    new_file = not MANIFEST.exists() or MANIFEST.stat().st_size == 0
+    new_file = not manifest.exists() or manifest.stat().st_size == 0
 
-    with MANIFEST.open("a", newline="", encoding="utf-8") as file:
+    with manifest.open("a", newline="", encoding="utf-8") as file:
         writer = csv.DictWriter(file, fieldnames=FIELDS)
 
         if new_file:
@@ -70,12 +100,14 @@ def write_manifest(record):
         writer.writerow(record)
 
 def is_downloaded(url, destination):
-    if not destination.exists() or not MANIFEST.exists():
+    manifest = destination.parent / "manifest.csv"
+
+    if not destination.exists() or not manifest.exists():
         return False
 
     saved_hash = None
 
-    with MANIFEST.open(encoding="utf-8", newline="") as file:
+    with manifest.open(encoding="utf-8", newline="") as file:
         reader = csv.DictReader(file)
 
         for row in reader:
@@ -133,16 +165,17 @@ def validate_partial_response(response, offset, expected_etag):
 
     return total
 
-def save_gzip(response, temporary, destination, record):
+def save_gzip(response, temporary, destination, record, min_free_space=MIN_FREE_SPACE):
     raw = response.raw
     raw.decode_content = False
 
     try:
         with gzip.GzipFile(fileobj=raw, mode="rb") as source:
             with temporary.open("wb") as file:
-                for chunk in iter(lambda: source.read(CHUNK_SIZE), b""):
-                    file.write(chunk)
-                    record["bytes"] = file.tell()
+                chunks = iter(lambda: source.read(CHUNK_SIZE), b"")
+                write_chunks(
+                    file, chunks, destination.parent, record, min_free_space
+                )
 
     except (EOFError, zlib.error, HTTPError) as error:
         raise ValueError("Incomplete or invalid gzip transfer") from error
@@ -163,15 +196,25 @@ def save_gzip(response, temporary, destination, record):
     return destination
 
 
-def download_file(url, filename, record):
-    DOWNLOAD_DIR.mkdir(parents=True, exist_ok=True)
-
-    destination = DOWNLOAD_DIR / filename
+def download_file(url, destination, record, min_free_space=MIN_FREE_SPACE):
+    directory = destination.parent
+    directory.mkdir(parents=True, exist_ok=True)
     url_hash = hashlib.sha256(url.encode()).hexdigest()
 
-    temporary = DOWNLOAD_DIR / f"{url_hash}.part"
-    etag_file = DOWNLOAD_DIR / f"{url_hash}.etag"
+    temporary = directory / f"{url_hash}.part"
+    etag_file = directory / f"{url_hash}.etag"
 
+    try:
+        return _transfer(
+            url, destination, temporary, etag_file, record, min_free_space
+        )
+    except DiskSpaceError:
+
+        if not etag_file.exists():
+            temporary.unlink(missing_ok=True)
+        raise
+
+def _transfer(url, destination, temporary, etag_file, record, min_free_space):
     headers = get_resume_headers(temporary, etag_file)
 
     with session() as client:
@@ -189,6 +232,14 @@ def download_file(url, filename, record):
             if "html" in h.get("Content-Type", "").lower():
                 raise ValueError("Received HTML instead of an MRF")
 
+            content_length = h.get("Content-Length")
+
+            required_bytes = (
+                int(content_length) if content_length is not None else 0
+            )
+
+            check_disk_space(destination.parent, required_bytes, min_free_space)
+
             encoding = h.get("Content-Encoding", "identity").lower().strip()
 
             if encoding != "identity":
@@ -196,7 +247,7 @@ def download_file(url, filename, record):
 
                 if encoding == "gzip" and status == 200:
                     return save_gzip(
-                        response, temporary, destination, record
+                        response, temporary, destination, record, min_free_space
                     )
 
                 raise ValueError(
@@ -229,9 +280,8 @@ def download_file(url, filename, record):
                     if re.fullmatch(r'"[\x21\x23-\x7e\x80-\xff]+"', etag):
                         etag_file.write_text(etag)
 
-                for chunk in response.iter_content(chunk_size=CHUNK_SIZE):
-                    file.write(chunk)
-                    record["bytes"] = file.tell()
+                chunks = response.iter_content(chunk_size=CHUNK_SIZE)
+                write_chunks(file, chunks, destination.parent, record, min_free_space)
 
     actual_size = temporary.stat().st_size
 
@@ -250,8 +300,12 @@ def download_file(url, filename, record):
 
     return destination
 
-def download_mrf(ccn, url, filename):
-    destination = DOWNLOAD_DIR / filename
+def download_mrf(ccn, url, filename, *, out=None, min_free_gb=None):
+    directory = DOWNLOAD_DIR if out is None else Path(out).expanduser().resolve()
+    destination = directory / filename
+    min_free_space = (
+        MIN_FREE_SPACE if min_free_gb is None else int(min_free_gb * 1_000_000_000)
+    )
 
     if is_downloaded(url, destination):
         print(f"Skipping verified file: {filename}")
@@ -262,7 +316,7 @@ def download_mrf(ccn, url, filename):
     record = {
         "ccn": ccn,
         "mrf_url": url,
-        "path": str(DOWNLOAD_DIR / filename),
+        "path": str(destination),
         "bytes": 0,
         "sha256": "",
         "http_status": "",
@@ -272,7 +326,7 @@ def download_mrf(ccn, url, filename):
 
     try:
 
-        path = download_file(url, filename, record)
+        path = download_file(url, destination, record, min_free_space)
 
         record["bytes"] = path.stat().st_size
         record["sha256"] = calculate_sha256(path)

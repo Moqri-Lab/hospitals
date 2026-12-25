@@ -115,3 +115,17 @@ def test_the_catalog_keeps_the_raw_last_updated_on_and_adds_its_iso_date(tmp_pat
     cat = site.catalog()
     assert list(cat["mrf_last_updated_on"]) == raw
     assert list(cat["mrf_last_updated_on_iso"]) == ["2026-07-01", "2026-05-23", "", "", ""]
+
+
+def test_catalog_uses_domain_checked_at_crawl_date(tmp_path, monkeypatch):
+    crawl_with_dates(tmp_path, monkeypatch, ["2026-07-01"])
+    pd.DataFrame([
+        {
+            "domain": "a.org",
+            "url": "https://a.org/cms-hpt.txt",
+            "source": "live",
+            "checked_at": "2026-01-02T15:04:05Z",
+        }
+    ]).to_csv(tmp_path / "data" / "discovery" / "domains.csv", index=False)
+    cat = site.catalog()
+    assert list(cat["checked_at"]) == ["2026-01-02"]

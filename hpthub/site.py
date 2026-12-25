@@ -76,8 +76,10 @@ def catalog() -> pd.DataFrame:
         d = doms.set_index("domain")
         src = d["source"] if "source" in d else d["url"].map(lambda u: "saved copy" if str(u).startswith("snapshot:") else "live")
         iss = d["access_issue"] if "access_issue" in d else pd.Series("", index=d.index)
+        chk_at = d["checked_at"].astype(str).str[:10] if "checked_at" in d else pd.Series("", index=d.index)
         reg["hpt_txt_source"] = reg["hpt_txt_domain"].map(src).fillna("")
         reg["hpt_txt_access_issue"] = reg["hpt_txt_domain"].map(iss).fillna("")
+        reg["checked_at"] = reg["hpt_txt_domain"].map(chk_at).fillna("")
         # link to the file actually read: after redirects for live files (a bare-domain
         # link can land on the home page), the archive or snapshot URL otherwise
         fin = d["final_url"].fillna("") if "final_url" in d else pd.Series("", index=d.index)
@@ -119,7 +121,8 @@ def catalog() -> pd.DataFrame:
     chk = {c: txt_check(g, dead) for c, g in reg[reg["match_status"] != ""].groupby("ccn")}
     reg["txt_check"] = reg["ccn"].map(lambda c: chk.get(c, ("", ""))[0])
     reg["txt_check_reason"] = reg["ccn"].map(lambda c: chk.get(c, ("", ""))[1])
-    reg["checked_at"] = dt.date.today().isoformat()
+    if "checked_at" not in reg.columns:
+        reg["checked_at"] = ""
     reg.loc[reg["match_status"] == "", "checked_at"] = ""
     return reg[CATALOG_COLUMNS]
 
@@ -353,7 +356,11 @@ def txt_check(g: pd.DataFrame, dead: set[str] = frozenset()) -> tuple[str, str]:
 
 
 def _md_link(url: str, text: str) -> str:
-    return f"[{text}]({url})" if url else ""
+    if not url:
+        return ""
+    url = url.replace("<", "%3C").replace(">", "%3E")
+    text = text.replace("[", "\\[").replace("]", "\\]")
+    return f"[{text}](<{url}>)"
 
 
 def ein_crosswalk(cat: pd.DataFrame) -> pd.DataFrame:

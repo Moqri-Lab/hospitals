@@ -84,7 +84,7 @@ def cmd_download(a):
             filename = f"{ccn}_{file_id}.{extension}"
 
             try:
-                path = download_mrf(ccn, url, filename)
+                path = download_mrf(ccn, url, filename, out=a.out, min_free_gb=a.min_free_gb)
                 print(f"{ccn}: {path}")
 
             except (requests.RequestException, OSError, ValueError) as error:
@@ -111,6 +111,20 @@ def main(argv=None):
         nargs="+",
         required=True,
         help="One or more hospital CCNs"
+    )
+
+    s.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="Custom directory for downloaded files and manifest"
+    )
+
+    s.add_argument(
+        "--min-free-gb",
+        type=float,
+        default=5,
+        help="Free disk space (GB) to keep in reserve while downloading (default: 5)"
     )
 
     s.add_argument(
