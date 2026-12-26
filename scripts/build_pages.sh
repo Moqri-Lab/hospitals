@@ -14,7 +14,7 @@ else
 fi
 copy() {  # copy() <source checkout> <destination>
   mkdir -p "$2"
-  for f in index.html about.html data.html exempt.html data.json CATALOG.md .nojekyll; do
+  for f in index.html about.html data.html exempt.html data.json meta.json CATALOG.md .nojekyll; do
     [ -e "$1/$f" ] && cp "$1/$f" "$2/"
   done
   cp -r "$1/data" "$2/"

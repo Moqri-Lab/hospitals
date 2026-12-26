@@ -9,7 +9,7 @@
 set -u
 
 RUN_OWNED="data/registry/hospitals.csv data/discovery/domains.csv data/discovery/hpt_txt_entries.csv data/discovery/hospital_mrfs.csv"
-GENERATED="data.json CATALOG.md data/catalog.csv data/ccn_ein.csv"
+GENERATED="data.json meta.json CATALOG.md data/catalog.csv data/ccn_ein.csv"
 
 rebase_in_progress() {
   [ -d "$(git rev-parse --git-path rebase-merge)" ] || [ -d "$(git rev-parse --git-path rebase-apply)" ]

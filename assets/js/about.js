@@ -10,8 +10,16 @@
 
 // The date of the data, for the citation and the footer.
 
-fetch("meta.json").then((r) => r.json()).then((d) => {
-  const day = String(d.generated_at).slice(0, 10);
+const showDate = (iso) => {
+  if (!iso) return;
+  const day = String(iso).slice(0, 10);
   document.getElementById("cite-date").textContent = `Data as of ${day}.`;
   document.getElementById("foot-date").textContent = ` · data updated ${day}`;
-}).catch(() => {});
+};
+
+fetch("meta.json")
+  .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .catch(() => fetch("data.json").then((r) => r.json()))
+  .then((d) => showDate(d.generated_at))
+  .catch(() => {});
+
