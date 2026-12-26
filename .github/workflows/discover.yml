@@ -55,6 +55,7 @@ jobs:
         run: python -m hpthub cms-download
       - name: Refresh Wikidata website leads
         if: ${{ github.event_name == 'schedule' || inputs.refresh_leads }}
+        continue-on-error: true
         run: python scripts/import_domain_leads.py wikidata
       - name: Refresh OpenStreetMap website leads
         if: ${{ github.event_name == 'schedule' || inputs.refresh_leads }}

@@ -37,6 +37,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from hpthub.guard import check_not_smaller  # noqa: E402
 from hpthub.registry import REG_DIR, candidate_hosts, base_domain  # noqa: E402
 
 
@@ -172,6 +173,7 @@ def wikidata(_path: str = "") -> dict[str, str]:
              "official_website": " ".join(it["sites"]), "match_score": round(s, 3)}
             for c, (s, it, _) in sorted(best.items())]
     out = REG_DIR / "wikidata_hospitals.csv"
+    check_not_smaller(out, len(rows))
     with out.open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]) if rows else ["ccn"])
         w.writeheader()
@@ -282,6 +284,7 @@ def osm(_path: str = "") -> dict[str, str]:
              "osm_url": f"https://www.openstreetmap.org/{it['osm']}", "website": it["site"],
              "match_score": round(s, 3)} for c, (s, it, _) in sorted(best.items())]
     out = REG_DIR / "osm_hospitals.csv"
+    check_not_smaller(out, len(rows))
     with out.open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]) if rows else ["ccn"])
         w.writeheader()
