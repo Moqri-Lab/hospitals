@@ -61,3 +61,18 @@ def test_load_cms_uses_title_case_for_names_from_both_sources(tmp_path):
 
 def test_a_curly_apostrophe_is_handled_like_a_straight_one():
     assert title_case("CHILDREN’S HOSPITAL") == "Children’s Hospital"
+
+
+def test_load_cms_corrects_a_known_cms_misspelling(tmp_path):
+    # CMS's own source files misspell CCN 250042's name ("Missississippi"), so
+    # title_case() alone just reproduces the typo (#128). NAME_OVERRIDES fixes it.
+    from hpthub.registry import load_cms
+    (tmp_path / "hospital_general_information.csv").write_text(
+        "Facility ID,Facility Name,Address,City/Town,State,ZIP Code,Hospital Type,Hospital Ownership\n"
+        "250042,NORTHWEST MISSISSISSIPPI REGIONAL MEDICAL CENTER,1970 HOSPITAL DRIVE,CLARKSDALE,MS,38614,"
+        "Acute Care Hospitals,Proprietary\n")
+    (tmp_path / "pos_hospitals.csv").write_text(
+        "PRVDR_NUM,FAC_NAME,ST_ADR,CITY_NAME,STATE_CD,ZIP_CD,PRVDR_CTGRY_SBTYP_CD,BED_CNT,GNRL_CNTL_TYPE_CD,PGM_TRMNTN_CD\n"
+        "250042,NORTHWEST MISSISSISSIPPI REGIONAL MEDICAL CENTER,1970 HOSPITAL DRIVE,CLARKSDALE,MS,38614,01,195,04,00\n")
+    df = load_cms(tmp_path).set_index("ccn")
+    assert df.loc["250042", "name"] == "Northwest Mississippi Regional Medical Center"

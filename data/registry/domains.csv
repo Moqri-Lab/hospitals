@@ -886,3 +886,4 @@ ccn,domains,source,note
 250085,myforrest.org,manual,"Marion General Hospital (Columbia, MS) was matched to marionhealth.com (the Indiana hospital of the same name); myforrest.org's cms-hpt.txt lists it under Forrest Health"
 161364,jchc.org,manual,"its cms-hpt.txt lists Jefferson County Health Center; home page gives 2000 South Main Street, Fairfield, Iowa 52556; jeffersoncountyhealthcenter.org/cms-hpt.txt redirects to the jchc.org home page, see #52 (checked 2026-12-08)"
 251326,myforrest.org,manual,"Jefferson Davis Community Hospital (Prentiss, MS) is listed in myforrest.org's cms-hpt.txt under Forrest Health; the Jefferson Health website was removed, see #52 (checked 2026-12-08)"
+250042,nwmrmc.org,claude,"facility's own domain has a correct cms-hpt.txt naming it directly; the system domain (deltahealthsystem.org, higher-priority tpafs lead) resolves to a sibling facility's price file instead (#128)"
