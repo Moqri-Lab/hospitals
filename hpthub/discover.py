@@ -350,24 +350,6 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
     for _, u in universe.iterrows():
         for d in str(u["domains"]).split():
             rivals.setdefault(d, []).append((u["ccn"], u["name"], u.get("city", "")))
-    best_owner: dict[tuple[str, str], float] = {}
-
-    def owner_score(d: str, loc: str, ccn: str) -> tuple[float, int]:
-        key = (d, loc, ccn)
-        if key not in best_owner:
-            best_owner[key] = max(((hospital_score(n, ci, loc), loc_cover(n, ci, loc, common.get(d, frozenset())))
-                                   for c, n, ci in rivals.get(d, []) if c != ccn), default=(0.0, 0))
-        return best_owner[key]
-
-    raw_owner: dict[tuple[str, str, str], float] = {}
-
-    def rival_raw(d: str, loc: str, ccn: str, rs: float) -> float:
-        """Best name_score (no city bonus) among rivals whose hospital_score equals ``rs``."""
-        key = (d, loc, ccn)
-        if key not in raw_owner:
-            raw_owner[key] = max((name_score(n, loc) for c, n, ci in rivals.get(d, [])
-                                  if c != ccn and hospital_score(n, ci, loc) == rs), default=0.0)
-        return raw_owner[key]
 
     def owns(sc: float, d: str, loc: str, h) -> bool:
         """This hospital keeps the entry unless a rival on the domain scores higher
@@ -377,11 +359,22 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
         On a tie, the name without the city bonus decides: two hospitals in the same
         city both get the bonus and can both reach 1.0, so "Houston Methodist West
         Hospital" would otherwise go to Houston Methodist Hospital as well (#19)."""
-        rs, rc = owner_score(d, loc, h["ccn"])
-        cover = loc_cover(h["name"], h.get("city", ""), loc, common.get(d, frozenset()))
-        if sc == rs and cover <= rc and name_score(h["name"], loc) < rival_raw(d, loc, h["ccn"], rs):
-            return False
-        return sc >= rs or cover > rc
+        words = common[d]
+        cover = loc_cover(h["name"], h.get("city", ""), loc, words)
+        tied_names = []
+        for c, n, ci in rivals.get(d, []):
+            if c == h["ccn"]:
+                continue
+            score = hospital_score(n, ci, loc)
+            if score < sc or loc_cover(n, ci, loc, words) < cover:
+                continue
+            if score > sc:
+                return False
+            tied_names.append(n)
+        if not tied_names:
+            return True
+        raw = name_score(h["name"], loc)
+        return not any(name_score(n, loc) > raw for n in tied_names)
 
     # Entries that a registry hospital owns on one of its domains. The same file is
     # sometimes served on another domain where a different hospital is the only one
