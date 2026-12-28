@@ -145,6 +145,8 @@ def fetch_archive(sess, host: str):
 
 
 _CC_INDEXES: list[str] = []
+_CC_RECORD_SECONDS = 60
+_CC_MAX_RECORD_BYTES = 5_000_000  # Bound recovery memory for the whole WARC record, including headers.
 
 
 def fetch_commoncrawl(sess, host: str, n_indexes: int = 1):
@@ -152,8 +154,8 @@ def fetch_commoncrawl(sess, host: str, n_indexes: int = 1):
 
     Looks the URL up in the newest crawl indexes and reads just that one WARC
     record with an HTTP Range request. Returns (body, record_url, YYYY-MM-DD) or None."""
-    import gzip
     import json as _json
+    import zlib
     try:
         if not _CC_INDEXES:
             _CC_INDEXES.extend(c["cdx-api"] for c in sess.get("https://index.commoncrawl.org/collinfo.json",
@@ -168,16 +170,43 @@ def fetch_commoncrawl(sess, host: str, n_indexes: int = 1):
                 continue
             c = max(caps, key=lambda c: c["timestamp"])
             off, ln = int(c["offset"]), int(c["length"])
-            w = sess.get(f"https://data.commoncrawl.org/{c['filename']}",
-                         headers={"Range": f"bytes={off}-{off + ln - 1}"}, timeout=60)
-            rec = gzip.decompress(w.content)
+            if not 0 < ln <= _CC_MAX_RECORD_BYTES:
+                continue
+            deadline = time.monotonic() + _CC_RECORD_SECONDS
+            with sess.get(f"https://data.commoncrawl.org/{c['filename']}", stream=True,
+                          headers={"Range": f"bytes={off}-{off + ln - 1}", "Accept-Encoding": "identity"},
+                          timeout=_CC_RECORD_SECONDS) as w:
+                if w.status_code != 206 or int(w.headers.get("Content-Length", ln)) != ln:
+                    continue
+                end = off + ln - 1
+                span = re.fullmatch(rf"bytes {off}-{end}/([0-9]+|\*)", w.headers.get("Content-Range", ""), re.I)
+                if not span or (span[1] != "*" and int(span[1]) <= end):
+                    continue
+                decoder = zlib.decompressobj(wbits=31)
+                rec = bytearray()
+                received = 0
+                # read1 returns available data without waiting to fill a whole chunk.
+                while time.monotonic() < deadline:
+                    chunk = w.raw.read1(64 * 1024, decode_content=False)
+                    if not chunk:
+                        break
+                    received += len(chunk)
+                    if received > ln:
+                        break
+                    rec.extend(decoder.decompress(chunk, max_length=_CC_MAX_RECORD_BYTES + 1 - len(rec)))
+                    if len(rec) > _CC_MAX_RECORD_BYTES:
+                        break
+                if time.monotonic() >= deadline:
+                    continue
+                if received != ln or len(rec) > _CC_MAX_RECORD_BYTES or not decoder.eof or decoder.unused_data:
+                    continue
             # WARC headers, blank line, HTTP headers, blank line, body
             parts = rec.split(b"\r\n\r\n", 2)
             body = parts[2] if len(parts) == 3 else b""
             if not body or b"<html" in body[:2000].lower():
                 continue
             ts = c["timestamp"]
-            return body, f"{api}?url={host}/cms-hpt.txt", f"{ts[:4]}-{ts[4:6]}-{ts[6:8]}"
+            return bytes(body), f"{api}?url={host}/cms-hpt.txt", f"{ts[:4]}-{ts[4:6]}-{ts[6:8]}"
     except Exception:  # noqa: BLE001
         return None
     return None
