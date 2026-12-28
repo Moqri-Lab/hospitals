@@ -140,7 +140,7 @@ def _wrapped_target(url: str) -> str:
     for wrapper, key in _WRAPPED_TARGET_PARAM.items():
         if host == wrapper or host.endswith("." + wrapper):
             return _query_value(parts.query, key)
-    if host.endswith("trendmicro.com") and parts.path.startswith("/wis/clicktime"):
+    if (host == "trendmicro.com" or host.endswith(".trendmicro.com")) and parts.path.startswith("/wis/clicktime"):
         return _query_value(parts.query, "url")
     if host == "urldefense.proofpoint.com" and parts.path.startswith("/v2/url"):
         u = _query_value(parts.query, "u")
@@ -253,16 +253,18 @@ def _value(raw: str, more_follows: bool) -> str:
 
 def _fields(line: str) -> list[tuple[str, str]]:
     """The (key, value) pairs on one line: normally one, but some files put every field on one line."""
+    # Dash substitution preserves offsets, so values can be sliced from the original line.
+    key_line = re.sub(r"[\u2010-\u2015]", "-", line)
     # _INLINE_KEY accepts more spellings than _norm_key resolves ("source pageurl:"); those are not keys
-    hits = [h for h in _INLINE_KEY.finditer(line) if _norm_key(h.group(1))]
+    hits = [h for h in _INLINE_KEY.finditer(key_line) if _norm_key(h.group(1))]
     order = [KNOWN_KEYS.index(_norm_key(h.group(1))) for h in hits]
     # a one-line entry lists its keys in the CMS order, so key-like words inside a value do not qualify
     if len(hits) >= _INLINE_MIN_KEYS and order == sorted(set(order)) and hits[0].start() == 0:
         ends = [h.start() for h in hits[1:]] + [len(line)]
         # a ; , or | between two fields is a separator, not part of the value
         return [(h.group(1), _value(line[h.end():end], end < len(line))) for h, end in zip(hits, ends)]
-    m = _LINE_RE.match(line)
-    return [(m.group(1), m.group(2))] if m else []
+    m = _LINE_RE.match(key_line)
+    return [(m.group(1), line[m.start(2):m.end(2)])] if m else []
 
 
 def _norm_key(raw: str) -> str | None:
@@ -286,7 +288,6 @@ def parse(text: str) -> HptFile:
     issues: list[str] = []
     text = text.replace("\x00", "")
     text = re.sub("[\u200b\u200c\u200d\u2060\ufeff]", "", text).replace("\u00a0", " ")
-    text = re.sub("[\u2010-\u2015]", "-", text)
     head = text[:2000].lower()
     if "<html" in head or "<!doctype" in head:
         return HptFile([], ["fatal: response is HTML, not a cms-hpt.txt file"])

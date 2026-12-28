@@ -30,6 +30,14 @@ def system(n):
     return reg, dom, ent
 
 
+def test_manual_override_accepts_original_location_punctuation(monkeypatch):
+    reg, dom, ent = system(1)
+    ent["location_name"] = "Saint Thomas \u2013 Rutherford"
+    monkeypatch.setattr(discover, "load_location_overrides", lambda: {"000000": ["Saint Thomas - Rutherford"]})
+    row = discover.match(reg, dom, ent, universe=reg).iloc[0]
+    assert (row.match_status, row.location_name) == ("matched-manual", ent.location_name[0])
+
+
 def test_each_pair_is_scored_once_not_once_per_rival(monkeypatch):
     calls = []
     real = discover.name_score
@@ -58,3 +66,47 @@ def test_the_scorers_agree_with_their_plain_versions_on_odd_names():
         assert discover.hospital_score(name, city, loc) == discover.hospital_score.__wrapped__(name, city, loc)
         common = frozenset(rng.sample(["brand", "health", "saint"], rng.randint(0, 2)))
         assert discover.loc_cover(name, city, loc, common) == discover.loc_cover.__wrapped__(name, city, loc, common)
+
+
+def test_any_higher_score_with_enough_coverage_beats_the_candidate(monkeypatch):
+    reg, dom, ent = system(3)
+    scores = dict(zip(reg.name, (.9, .8, .7)))
+    covers = dict(zip(reg.name, (1, 2, 2)))
+    monkeypatch.setattr(discover, "hospital_score", lambda n, ci, loc: scores[n])
+    monkeypatch.setattr(discover, "loc_cover", lambda n, ci, loc, common: covers[n])
+    reg["city"] = ""
+    result = discover.match(reg, dom, ent.head(1))
+    assert list(result.match_status) == ["matched", "matched", "low-confidence"]
+
+
+def test_ownership_does_not_scan_all_rivals_for_each_candidate(monkeypatch):
+    reg, dom, ent = system(20)
+    calls = 0
+
+    def score(name, city, loc):
+        nonlocal calls
+        calls += 1
+        return .8
+
+    monkeypatch.setattr(discover, "hospital_score", score)
+    discover.match(reg, dom, ent)
+    assert calls <= 4 * len(reg) * len(ent)
+
+
+def test_tie_requires_one_rival_with_both_raw_score_and_coverage(monkeypatch):
+    reg, dom, ent = system(3)
+    covers = dict(zip(reg.name, (1, 2, 2)))
+    raw = dict(zip(reg.name, (.9, .7, .8)))
+    monkeypatch.setattr(discover, "hospital_score", lambda n, ci, loc: 1.0)
+    monkeypatch.setattr(discover, "loc_cover", lambda n, ci, loc, common: covers[n])
+    monkeypatch.setattr(discover, "name_score", lambda n, loc: raw[n])
+    reg["city"] = ""
+    result = discover.match(reg, dom, ent.head(1))
+    assert list(result.match_status) == ["matched", "low-confidence", "matched"]
+
+
+def test_custom_registry_candidates_still_compete_with_the_full_registry():
+    universe, dom, ent = system(2)
+    candidate = universe.iloc[[0]].assign(ccn="custom", city="", name="Brand Rehabilitation Hospital")
+    result = discover.match(candidate, dom, ent.head(1), universe=universe)
+    assert list(result.match_status) == ["low-confidence"]
