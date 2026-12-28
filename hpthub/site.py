@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+import math
+import sys
 from urllib.parse import urlparse
 import json
 from email.utils import parsedate_to_datetime
@@ -57,11 +59,19 @@ def iso_date(v: str) -> str:
         return ""
 
 
-def _mb(v: str) -> str:
-    try:
-        return f"{int(float(v)) / 1e6:.6f}" if v not in ("", None) else ""
-    except ValueError:
+def _mb(value, content_type=None, ccn=""):
+    if value in (None, ""):
         return ""
+    try:
+        n = float(value)
+    except (TypeError, ValueError, OverflowError):
+        n = math.nan
+    if not math.isfinite(n) or n < 0:
+        print(f"CCN {ccn}: invalid byte count {value!r}", file=sys.stderr)
+        return ""
+    if content_type is not None and not plausible_size(n, content_type):
+        return ""
+    return f"{int(n) / 1e6:.6f}"
 
 
 def catalog() -> pd.DataFrame:
@@ -83,7 +93,7 @@ def catalog() -> pd.DataFrame:
         # link to the file actually read: after redirects for live files (a bare-domain
         # link can land on the home page), the archive or snapshot URL otherwise
         fin = d["final_url"].fillna("") if "final_url" in d else pd.Series("", index=d.index)
-        live_url = [f if (s in ("live", "") and str(f).startswith("http")) else u
+        live_url = [f if (s in ("live", "") and str(f).startswith(("http://", "https://"))) else u
                     for s, f, u in zip(src, fin, d["url"])]
         reg["hpt_txt_url"] = reg["hpt_txt_domain"].map(pd.Series(live_url, index=d.index)).fillna("")
     for c in CATALOG_COLUMNS:
@@ -92,11 +102,10 @@ def catalog() -> pd.DataFrame:
     # campuses = distinct cms-hpt.txt location names attached to the CCN
     locs = reg[reg["location_name"] != ""].groupby("ccn")["location_name"].apply(
         lambda s: len({x.strip() for v in s for x in v.split(";") if x.strip()}))
-    reg["n_campuses"] = reg["ccn"].map(locs).fillna("").map(lambda v: str(int(v)) if v != "" else "")
+    reg["n_campuses"] = reg["ccn"].map(locs).astype(object).fillna("").map(lambda v: str(int(v)) if v != "" else "")
     if "mrf_bytes" in reg.columns:
-        ok = [plausible_size(float(b) if b not in ("", None) else None, ct)
-              for b, ct in zip(reg["mrf_bytes"], reg.get("mrf_content_type", [""] * len(reg)))]
-        reg["mrf_size_mb"] = [(_mb(b) if k else "") for b, k in zip(reg["mrf_bytes"], ok)]
+        reg["mrf_size_mb"] = [_mb(b, ct, c) for b, ct, c in zip(
+            reg["mrf_bytes"], reg.get("mrf_content_type", [""] * len(reg)), reg["ccn"])]
     else:
         reg["mrf_size_mb"] = ""
     reg["mrf_last_modified"] = reg["mrf_last_modified"].map(_date)
@@ -239,22 +248,19 @@ def price_totals(cat: pd.DataFrame) -> dict:
         eligible["mrf_size_mb"], errors="coerce"
     )
 
-    fmt = eligible["mrf_format"].astype(str).str.lower()
+    fmt = eligible["mrf_format"].astype("string").str.lower().replace("", pd.NA)
 
     est = {"low": 0.0, "mid": 0.0, "high": 0.0}
-    total_mb = 0.0
+    imputed = size.groupby(fmt).transform("median").where(size.isna(), 0).fillna(0)
+    storage = size.fillna(0) + imputed
 
     for k, (lo, mid, hi) in BYTES_PER_PRICE.items():
-        sz = size[fmt == k]
+        sz = storage[fmt == k]
 
         if not len(sz):
             continue
 
-        mb = sz.fillna(
-            sz.median() if sz.notna().any() else 0
-        ).sum()
-
-        total_mb += mb
+        mb = sz.sum()
 
         for key, b in (
             ("low", hi), ("mid", mid), ("high", lo)
@@ -272,7 +278,9 @@ def price_totals(cat: pd.DataFrame) -> dict:
             ).notna().sum()
         ),
         "broken_links": int(broken.sum()),
-        "total_gb": round(total_mb / 1000, 1),
+        "measured_gb": round(size.sum() / 1000, 1),
+        "imputed_gb": round(imputed.sum() / 1000, 1),
+        "total_gb": round(storage.sum() / 1000, 1),
         "est_prices_low": int(est["low"]),
         "est_prices": int(est["mid"]),
         "est_prices_high": int(est["high"]),
@@ -489,7 +497,7 @@ def build() -> Path:
     cat["npis"] = cat["ccn"].map(npis)
     cat["npi_source"] = cat["ccn"].map(npi_src)
     cat = cat.copy()
-    cat["care_compare"] = cat["ccn"].map(care_compare_profiles()).fillna("")
+    cat["care_compare"] = cat["ccn"].map(care_compare_profiles()).astype("string").fillna("")
     cat.to_csv(ROOT / "data" / "catalog.csv", index=False)
 
     crawled = cat[cat["match_status"] != ""]
@@ -513,8 +521,13 @@ def build() -> Path:
         "|---|---|---|---:|---|---|---|---|---:|---|---|---|---|",
     ]
     for i, r in enumerate(crawled.itertuples(index=False), 1):
-        live = r.hpt_txt_url if r.hpt_txt_source in ("live", "") and str(r.hpt_txt_url).startswith("http") else ""
-        txt = _md_link(live or f"https://{r.hpt_txt_domain}/cms-hpt.txt", r.hpt_txt_domain) if r.hpt_txt_domain else "not found"
+        txt = r.hpt_txt_domain or "not found"
+        if r.hpt_txt_url.startswith(("http://", "https://")):
+            txt = _md_link(r.hpt_txt_url, txt)
+        elif r.hpt_txt_url.startswith("snapshot:"):
+            txt += " (saved copy)"
+        elif not r.hpt_txt_url and r.hpt_txt_domain:
+            txt = _md_link(f"https://{r.hpt_txt_domain}/cms-hpt.txt", txt)
         fname = r.mrf_url.rstrip("/").split("/")[-1].split("?")[0][:40] if r.mrf_url else ""
         contact = {"True": "yes", "False": "no"}.get(str(r.has_contact), "")
         cells = [str(i), f"{r.name} (CCN {r.ccn})", f"{r.city}, {r.state}", r.beds, txt,
