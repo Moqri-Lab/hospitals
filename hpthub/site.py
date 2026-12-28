@@ -92,7 +92,7 @@ def catalog() -> pd.DataFrame:
     # campuses = distinct cms-hpt.txt location names attached to the CCN
     locs = reg[reg["location_name"] != ""].groupby("ccn")["location_name"].apply(
         lambda s: len({x.strip() for v in s for x in v.split(";") if x.strip()}))
-    reg["n_campuses"] = reg["ccn"].map(locs).fillna("").map(lambda v: str(int(v)) if v != "" else "")
+    reg["n_campuses"] = reg["ccn"].map(locs).map(lambda v: str(int(v)) if pd.notna(v) else "")
     if "mrf_bytes" in reg.columns:
         ok = [plausible_size(float(b) if b not in ("", None) else None, ct)
               for b, ct in zip(reg["mrf_bytes"], reg.get("mrf_content_type", [""] * len(reg)))]
@@ -451,18 +451,18 @@ def build() -> Path:
         fill = cat["ccn"].isin(irs.index) & (cat["ein"] == "")
         cat.loc[fill, "ein"] = cat.loc[fill, "ccn"].map(irs)
     cat["ein_990"] = ""
+    ein_status = exempt_eins()
     if len(xw):
         # The Schedule H filer EIN is shown only when it adds something: not when one of the
         # hospital's own price-file EINs already files a full Form 990, and never when it is
         # another hospital's own price-file EIN (a sibling in the same system).
-        st = exempt_eins()
         pf = xw[xw["source"] == "price-file name"]
         own = pf.groupby("ccn")["ein"].agg(set)
         owner_of = pf.groupby("ein")["ccn"].agg(set)
         def fin(ccn):
             e = irs.get(ccn, "")
             mine = own.get(ccn, set())
-            if not e or e in mine or any(st.get(x) == "full" for x in mine):
+            if not e or e in mine or any(ein_status.get(x) == "full" for x in mine):
                 return ""
             return "" if owner_of.get(e, set()) - {ccn} else e
         cat["ein_990"] = cat["ccn"].map(fin)
@@ -489,7 +489,8 @@ def build() -> Path:
     cat["npis"] = cat["ccn"].map(npis)
     cat["npi_source"] = cat["ccn"].map(npi_src)
     cat = cat.copy()
-    cat["care_compare"] = cat["ccn"].map(care_compare_profiles()).fillna("")
+    profiles = care_compare_profiles()
+    cat["care_compare"] = cat["ccn"].map(lambda c: profiles.get(c, ""))
     cat.to_csv(ROOT / "data" / "catalog.csv", index=False)
 
     crawled = cat[cat["match_status"] != ""]
@@ -530,7 +531,7 @@ def build() -> Path:
         "totals": price_totals(cat),
         "columns": list(cat.columns),
         "rows": cat.values.tolist(),
-        "exempt_eins": exempt_eins(),
+        "exempt_eins": ein_status,
         "fac_audits": fac_audits(),
     }
     out = ROOT / "data.json"
