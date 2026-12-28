@@ -399,8 +399,9 @@ def load_system_rules() -> list[tuple[re.Pattern, str, str]]:
     out = []
     with p.open(newline="") as f:
         for r in csv.DictReader(f):
-            pattern = _STATE_CODE.sub(lambda m: f"(?-i:{m.group()})", r["pattern"])
-            out.append((re.compile(pattern, re.I), r["domains"].strip(), r["system"].strip()))
+            pattern, system = r["pattern"], r["system"].strip()
+            pattern = _STATE_CODE.sub(lambda m: f"(?-i:{m.group()})", pattern)
+            out.append((re.compile(pattern, re.I), r["domains"].strip(), system))
     return out
 
 

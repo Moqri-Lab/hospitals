@@ -1,4 +1,9 @@
-from hpthub.registry import load_system_rules
+import csv
+from collections import defaultdict
+
+import pytest
+
+from hpthub.registry import REG_DIR, load_overrides, load_system_rules
 
 
 def assigned_system(name, state):
@@ -62,3 +67,86 @@ def test_state_code_right_after_a_word_boundary_escape():
     # the hospital name must not be read as the Indiana state code.
     assert assigned_system("Community Hospital in Anderson", "OH") != "Community Health Network"
     assert assigned_system("Community Hospital", "IN") == "Community Health Network"
+
+
+@pytest.mark.parametrize("system,home,away", [
+    ("Aurora", ("Aurora Baycare Medical Ctr", "WI"), ("The Medical Center Of Aurora & South Hospital", "CO")),
+    ("Auxilio Mutuo", ("Auxilio Mutuo Hospital", "PR"), ("Community Hospital Of Staunton", "IL")),
+    ("Valley Health", ("Valley Health War Memorial Hospital", "WV"), ("Salinas Valley Health Medical Center", "CA")),
+    ("Beacon Health", ("Beacon Allegan", "MI"), ("Beacon Surgery Center", "MO")),
+    ("Rush", ("Rush Oak Park Hospital", "IL"), ("Rush County Memorial Hospital", "KS")),
+    ("Grady", ("Grady Memorial Hospital", "GA"), ("Grady Memorial Hospital", "OH")),
+    ("Methodist Healthcare San Antonio", ("Methodist Hospital", "TX"), ("Methodist Hospital Union County", "KY")),
+    ("Norton Healthcare", ("Norton Clark Hospital", "IN"), ("Norton County Hospital", "KS")),
+    ("BJC", ("Barnes Jewish Hospital", "MO"), ("Barnes-Kasson County Hospital", "PA")),
+    ("BJC", ("St Lukes Hospital", "MO"), ("St Lukes Hospital", "IL")),
+    ("Johns Hopkins", ("Sibley Memorial Hospital", "DC"), ("Ridgeview Sibley Medical Center", "MN")),
+    ("King's Daughters", ("Kings Daughters Medical Center Ohio", "OH"), ("King's Daughters Medical Center-Brookhaven", "MS")),
+    ("CHS", ("Grandview Medical Center", "AL"), ("Shore Medical Center", "NJ")),
+    ("CHS", ("Merit Health Central", "MS"), ("North Shore Medical Center -", "MA")),
+    ("Rush", ("Rush University Medical Center", "IL"), ("Rush IL Medical Center", "KS")),
+])
+def test_regional_rule_scope(system, home, away):
+    assert assigned_system(*home) == system
+    assert assigned_system(*away) != system
+
+
+def test_chs_does_not_claim_miami_when_an_earlier_rule_changes():
+    for pattern, _, system in load_system_rules():
+        if system == "CHS":
+            assert not pattern.search("North Shore Medical Center FL")
+
+
+def test_regional_scope_survives_a_system_rename(tmp_path, monkeypatch):
+    with (REG_DIR / "system_domains.csv").open(newline="") as f:
+        row = next(r for r in csv.DictReader(f) if r["system"] == "BJC")
+    row["system"] = "BJC HealthCare"
+    with (tmp_path / "system_domains.csv").open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=row.keys())
+        writer.writeheader()
+        writer.writerow(row)
+    monkeypatch.setattr("hpthub.registry.REG_DIR", tmp_path)
+    assert assigned_system("Barnes Jewish Hospital", "MO") == "BJC HealthCare"
+    assert not assigned_system("Barnes Kasson County Hospital", "PA")
+
+
+def test_unscoped_rules_with_broad_first_matches():
+    multistate = {
+        "AdventHealth", "Adventist Health", "Ascension", "Aspirus", "Atrium Health", "Avera",
+        "Banner Health", "Baptist Memorial", "Bon Secours", "CHRISTUS Health",
+        "HCA Healthcare", "Intermountain Health", "Kaiser Permanente", "Mayo Clinic",
+        "Ochsner", "PeaceHealth", "SSM Health", "Sanford",
+    }
+    # Bound existing regional and mixed rules without treating their current
+    # matches as verified affiliations or exempting them nationwide.
+    observed_states = {
+        "Ascension Illinois": {"IL", "MA", "WI"},
+        "Bon Secours Mercy Health": {"KY", "ND", "OH", "WI"},
+        "CHS": {"AL", "AR", "IN", "MS", "TX"},
+        "CommonSpirit": {"AR", "AZ", "CA", "IA", "ND", "NE", "NV", "TX"},
+        "Johns Hopkins": {"DC", "FL", "MD"},
+        "Mercy": {"AR", "MO", "OK"},
+        "Parkview": {"CA", "IN", "TX"},
+        "Providence": {"AK", "CA", "MT", "NE", "OR", "WA"},
+        "Tenet": {"AZ", "CA", "IL", "TX"},
+        "Trinity Health": {"CT", "DE", "IN", "MA", "MI"},
+        "UnityPoint": {"IA", "IL", "ND", "WI"},
+    }
+    states = defaultdict(set)
+    rules = load_system_rules()
+    overrides = load_overrides()
+    with (REG_DIR / "hospitals.csv").open(newline="") as f:
+        for row in csv.DictReader(f):
+            if row["ccn"] in overrides:
+                continue
+            key = f"{row['name']} {row['state']}"
+            for pattern, _, system in rules:
+                if pattern.search(key):
+                    if system not in multistate:
+                        states[system, pattern.pattern].add(row["state"])
+                    break
+    for (system, pattern), matched in states.items():
+        if system in observed_states:
+            assert matched <= observed_states[system], (system, pattern, matched - observed_states[system])
+        else:
+            assert len(matched) <= 2, (system, pattern, sorted(matched))
