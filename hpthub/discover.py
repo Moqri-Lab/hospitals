@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import codecs
 import csv
+import dataclasses
 import datetime as dt
 import io
 import re
@@ -16,7 +17,6 @@ from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
-
 from . import progress
 from . import http, hpttxt, registry
 
@@ -88,13 +88,15 @@ def _name_score(a: str, b: str) -> float:
 def access_issue(status, error: str, body: bytes = b"") -> str:
     """Why a live cms-hpt.txt could not be read, in plain words ('' if it could)."""
     e = error or ""
+    if status is None and (m := re.search(r"too many (\d{3}) error responses", e)):
+        status = int(m.group(1))  # the retries gave up, and the error text still says why
     if status == 200 and body and b"<html" not in body[:2000].lower():
         return ""
     if status == 403:
         return "refused automated access (HTTP 403)"
     if status == 202:  # AWS WAF and similar bot checks answer a challenge with 202
         return "refused automated access (HTTP 202)"
-    if status == 429 or "429" in e:
+    if status == 429:
         return "rate-limited automated access (HTTP 429)"
     if status == 404:
         return "no cms-hpt.txt (HTTP 404)"
@@ -223,29 +225,58 @@ def parser_failed(parsed: hpttxt.HptFile) -> bool:
     return any(i.startswith(PARSER_ERROR) for i in parsed.issues)
 
 
-def fetch_domain(sess, domain: str, archive: bool = False) -> dict:
+DOMAIN_SECONDS = 60  # a website gets about this long in the main pass for both hosts together (plus one read timeout)
+MIN_HOST_SECONDS = 10  # the second host is not started with less than this left
+# which failed answer a website is recorded with when both hosts failed. A timeout stays ahead of a 404, a web page or a TLS
+# error: the host that did not answer may still serve the file, so the website is tried again in the slow pass. A refused
+# connection or a 5xx answer is just as inconclusive, so those rank ahead of a 404 too.
+ANSWER_RANK = ("refused", "rate-limited", "timed out", "connection failed", "HTTP ", "no cms-hpt.txt", "returned a web page", "TLS")
+SLOW_DOMAIN_SECONDS = 180
+
+
+def fetch_domain(sess, domain: str, archive: bool = False, slow: bool = False, hosts: list[str] | None = None,
+                 earlier: list | None = None) -> dict:
     """Fetch cms-hpt.txt from the domain root, trying both the bare and www. host.
+
+    The main pass gives a website DOMAIN_SECONDS in all (the second host gets what the first left; a read can run one
+    read timeout past that) and does not wait on a slow server: the websites that timed out get one more try, with
+    longer timeouts, in a pass of their own at the end (see crawl). A session that retries also waits out a Retry-After
+    of up to http.MAX_RETRY_AFTER_SECONDS before each retry of a request.
+
+    ``slow`` selects that second pass (longer read timeout, SLOW_DOMAIN_SECONDS). ``hosts`` limits the hosts asked
+    (default: both). ``earlier`` is the ``tried`` list of the main pass without its timeouts: when every host fails
+    again, the most informative answer of both passes is recorded (a file that was fetched beats any failure).
 
     If the live file can't be read, fall back to a committed saved copy, then to
     the Internet Archive's latest copy. The reason the live fetch failed is kept
     in ``access_issue`` either way. A live file that was fetched but that our parser
-    failed on also gets a reason there, so it is not mistaken for a missing file."""
-    hosts = _hosts(domain)
-    f, url, attempts = None, "", []
-    for host in hosts:
+    failed on also gets a reason there, so it is not mistaken for a missing file.
+
+    Returns ``domain`` (the record), ``entries``, ``slow_hosts`` (the hosts that timed out or were not asked for lack
+    of time: only these get the slow pass) and ``tried`` (``(url, Fetched, access_issue)`` for each host asked)."""
+    hosts = hosts or _hosts(domain)
+    slow_hosts = []  # the hosts that timed out: only these are tried again in the slow pass
+    tried = []  # (url, what came back, why it failed or ""), one per host
+    started = time.monotonic()
+    timeout = (http.CONNECT_TIMEOUT, http.SLOW_READ_TIMEOUT if slow else http.READ_TIMEOUT)
+    budget = SLOW_DOMAIN_SECONDS if slow else DOMAIN_SECONDS
+    for n, host in enumerate(hosts):
+        left = budget - (time.monotonic() - started)  # the second host gets what the first left over
+        if tried and left < MIN_HOST_SECONDS:
+            slow_hosts.extend(hosts[n:])  # the time ran out: the hosts not asked yet get their turn in the slow pass
+            break  # the first host used the time: keep its answer
         url = f"https://{host}/cms-hpt.txt"
-        f = http.fetch_text(sess, url, max_bytes=5_000_000, timeout=20)
-        if f.error and ("Timeout" in f.error or "timed out" in f.error):
-            f = http.fetch_text(sess, url, max_bytes=5_000_000, timeout=90)  # slow sites
-        attempts.append(access_issue(f.status, f.error, f.body))
-        if not attempts[-1]:
+        got = http.fetch_text(sess, url, max_bytes=5_000_000, timeout=(timeout[0], min(timeout[1], left)), max_seconds=left)
+        tried.append((url, got, access_issue(got.status, got.error, got.body)))
+        if tried[-1][2] == "timed out":
+            slow_hosts.append(host)
+        if not tried[-1][2]:
             break
-    issue = attempts[-1] if all(attempts) else ""
-    # report the most informative failure (a 403 on www beats a DNS miss on the bare host)
-    for a in attempts:
-        if a.startswith(("refused", "rate-limited", "TLS", "timed out")):
-            issue = a
-            break
+    url, f, issue = tried[-1]
+    if issue:  # every host failed: report the most informative answer, and describe that same answer in the record
+        # a file that was fetched (no issue; only our parser can fail on it) beats every failed answer
+        rank = lambda t: -1 if not t[2] else next((i for i, kind in enumerate(ANSWER_RANK) if t[2].startswith(kind)), len(ANSWER_RANK))
+        url, f, issue = min((earlier or []) + tried, key=rank)  # min keeps the earlier host on a tie (answers of the first pass come first)
     rec = {
         "domain": domain, "url": url, "final_url": f.final_url, "http_status": f.status,
         "content_type": f.content_type, "bytes": len(f.body), "error": f.error,
@@ -259,7 +290,7 @@ def fetch_domain(sess, domain: str, archive: bool = False) -> dict:
             (archived_copy(sess, domain) if archive else None)
         if alt:
             rec.update(source=alt[0], url=alt[1])
-            f.body, f.status = alt[2], 200
+            f = dataclasses.replace(f, body=alt[2], status=200)  # a copy: the answer in ``tried`` is reused by the slow pass
         rec["bytes"] = len(f.body)
     entries = []
     if f.status == 200 and f.body:
@@ -273,21 +304,34 @@ def fetch_domain(sess, domain: str, archive: bool = False) -> dict:
             # The file is there and the failure is ours. Without a reason, match() would call
             # this "no-hpt-txt" and the hospital would be reported as having no cms-hpt.txt.
             rec["access_issue"] = UNREADABLE
-    return {"domain": rec, "entries": entries}
+    return {"domain": rec, "entries": entries, "slow_hosts": slow_hosts, "tried": tried}
+
+
+def timed_out(res: dict) -> bool:
+    """True when some host timed out or was never asked because the time ran out: the website gets a slow-pass try."""
+    return bool(res["domain"]["access_issue"]) and bool(res["slow_hosts"])
 
 
 def crawl(domains: list[str], workers: int = 16) -> tuple[pd.DataFrame, pd.DataFrame]:
-    sess = http.session()
-    dom_rows, entry_rows = [], []
+    sess = http.session(retries=1)  # one retry: the websites that fail are tried again at the next crawl
+    results: dict[str, dict] = {}
     with ThreadPoolExecutor(max_workers=workers) as ex:
         futs = {ex.submit(fetch_domain, sess, d): d for d in domains}
         for i, fut in enumerate(as_completed(futs), 1):
-            res = fut.result()
-            dom_rows.append(res["domain"])
-            entry_rows.extend(res["entries"])
+            results[futs[fut]] = fut.result()
             if i % 50 == 0 or i == len(domains):
                 progress.report("step 1 of 2, websites (cms-hpt.txt) checked", i, len(domains),
                                 force=i == len(domains))
+    slow = [d for d in domains if timed_out(results[d])]
+    if slow:  # one longer try each, without retries, now that the fast websites are done
+        print(f"{len(slow)} websites timed out; trying them once more with longer timeouts", flush=True)
+        slow_sess = http.session(retries=0)
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            for d, res in zip(slow, ex.map(lambda d: fetch_domain(slow_sess, d, slow=True, hosts=results[d]["slow_hosts"],
+                                                                          earlier=[t for t in results[d]["tried"] if t[2] != "timed out"]), slow)):
+                results[d] = res
+    dom_rows = [results[d]["domain"] for d in domains]
+    entry_rows = [e for d in domains for e in results[d]["entries"]]
     return pd.DataFrame(dom_rows), pd.DataFrame(entry_rows)
 
 
@@ -497,25 +541,31 @@ REFUSES_HEAD = (400, 403, 404, 405, 501)
 
 
 HEADER_BYTES = 16_384
-HEADER_SECONDS = 60
+HEADER_SECONDS = 20  # in all, from the request to the last byte
+HEADER_CONNECT_TIMEOUT = 10
+HEADER_READ_TIMEOUT = 10  # the longest wait for the next bytes
+HEADER_MAX_REDIRECTS = 5
 NO_HEADER_FORMATS = ("zip", "xlsx", "xls", "gzip")  # last_updated_on can't be read from their first bytes
 
 
 def read_header(sess, url: str, n: int = HEADER_BYTES, max_seconds: float = HEADER_SECONDS) -> bytes:
-    """The first n bytes of a price file, from one Range request. Reading stops after n bytes
-    even when a server ignores Range and starts sending the whole file, and after max_seconds
-    in all (timeout=30 only limits the wait for each piece, so a slow server could hold a worker)."""
-    buf = b""
-    deadline = time.monotonic() + max_seconds
-    with sess.get(url, allow_redirects=True, timeout=30, stream=True,
-                  headers={"Range": f"bytes=0-{n - 1}"}) as g:
+    """The first n bytes of a price file, from one Range request, within about max_seconds.
+
+    Reading stops after n bytes even when a server ignores Range and starts sending the whole file. The
+    deadline is checked after every network read (one read1 call), not after a full buffer, and a read that
+    waits longer than HEADER_READ_TIMEOUT fails, so a server that sends a byte every few seconds cannot hold
+    the worker for much longer than max_seconds plus one read timeout. Pass a session made with
+    http.session(retries=0): this read is optional, so a failing server is not asked again, and the retry
+    policy of the shared session (which sleeps on Retry-After) would otherwise add its own waits."""
+    if max_seconds <= 0:
+        return b""  # no time to read anything
+    started = time.monotonic()  # max_seconds counts from here: connecting and waiting for the headers use it up too
+    with http.get_within(sess, url, started=started, max_seconds=max_seconds, max_redirects=HEADER_MAX_REDIRECTS,
+                         timeout=(HEADER_CONNECT_TIMEOUT, HEADER_READ_TIMEOUT), headers={"Range": f"bytes=0-{n - 1}"}) as g:
         if g.status_code >= 400:
             return b""
-        for chunk in g.iter_content(chunk_size=4096):
-            buf += chunk
-            if len(buf) >= n or time.monotonic() > deadline:
-                break
-    return buf[:n]
+        head, _ = http.read_body(g, n, max_seconds - (time.monotonic() - started))  # a failure part way keeps what arrived
+    return head
 
 
 def last_updated_on(head: bytes) -> str:
@@ -545,11 +595,11 @@ def last_updated_on(head: bytes) -> str:
     return value if len(value) <= 40 else ""
 
 
-def head_mrf(sess, url: str) -> dict:
+def head_mrf(sess, url: str, read_sess=None) -> dict:
     """Metadata for an MRF URL via HTTP HEAD. Where a server refuses HEAD, a GET for the first
     byte, closed after the headers, is used instead and marked in mrf_check_method. For links
-    that work, the file's own last_updated_on is read from its first 16 KB (read_header); no
-    prices are kept, and the file is never downloaded in full."""
+    that work, the file's own last_updated_on is read from its first 16 KB (read_header, through
+    read_sess, a session without retries); no prices are kept, and the file is never downloaded in full."""
     rec = {"mrf_url": url, "mrf_http_status": None, "mrf_content_type": "", "mrf_bytes": None,
            "mrf_last_modified": "", "mrf_last_updated_on": "", "mrf_final_url": "", "mrf_filename": "",
            "mrf_error": "", "mrf_check_method": "", "mrf_access_issue": ""}
@@ -587,7 +637,7 @@ def head_mrf(sess, url: str) -> dict:
     fmt = mrf_format(url, rec["mrf_content_type"], rec["mrf_filename"], rec["mrf_final_url"])
     if rec["mrf_http_status"] is not None and rec["mrf_http_status"] < 400 and fmt not in NO_HEADER_FORMATS:
         try:
-            rec["mrf_last_updated_on"] = last_updated_on(read_header(sess, url))
+            rec["mrf_last_updated_on"] = last_updated_on(read_header(read_sess or sess, url))
         except Exception:  # noqa: BLE001
             pass  # the date is optional: keep the HEAD result
     return rec
@@ -694,9 +744,10 @@ def run_head(path: Path | None = None) -> Path:
 
 def head_all(urls: list[str], workers: int = 8) -> pd.DataFrame:
     sess = http.session()
+    read_sess = http.session(retries=0, max_redirects=HEADER_MAX_REDIRECTS)
     out = []
     with ThreadPoolExecutor(max_workers=workers) as ex:
-        for i, rec in enumerate(ex.map(lambda u: head_mrf(sess, u), urls), 1):
+        for i, rec in enumerate(ex.map(lambda u: head_mrf(sess, u, read_sess), urls), 1):
             out.append(rec)
             if i % 100 == 0 or i == len(urls):
                 progress.report("step 2 of 2, price-file links checked", i, len(urls), force=i == len(urls))
