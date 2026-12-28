@@ -2,6 +2,7 @@
 
 import os
 import re
+import shutil
 import stat
 import subprocess
 from pathlib import Path
@@ -131,6 +132,66 @@ def test_a_conflict_on_data_json_keeps_the_other_change_and_rebuilds_from_both(w
     assert "rule and data.json" in git(remote, "log", "--format=%s", "-3").splitlines()  # their commit is still there
 
 
+def wrap_git(shim, commands):
+    real_git = shutil.which("git")
+    assert real_git is not None, "git is required for repository tests"
+    wrapper = shim / "git"
+    wrapper.write_text(f'#!/bin/sh\n{commands}\nexec "{real_git}" "$@"\n')
+    wrapper.chmod(0o755)
+
+
+def trace_after_rebuild(shim, commands=""):
+    with (shim / "python").open("a") as builder:
+        builder.write("touch .git/rebuilt\n")
+    wrap_git(shim, f'if [ -f .git/rebuilt ]; then\n  echo "$1" >> .git/rebuild-commands\n{commands}\nfi')
+
+
+@pytest.mark.parametrize("failure", ["add", "diff", "commit"])
+def test_rebuild_errors_prevent_publication(world, failure):
+    remote, bot, person, shim = world
+    bot_run(bot)
+    write(person, "data.json", "person's catalog\n")
+    git(person, "commit", "-qam", "update catalog")
+    git(person, "push", "-q", "origin", "HEAD:main")
+    before = git(remote, "rev-parse", "main")
+    trace_after_rebuild(shim, f'[ "$1" != "{failure}" ] || exit 2')
+
+    result = push(bot, shim)
+    commands = (bot / ".git/rebuild-commands").read_text().splitlines()
+    assert result.returncode != 0, commands
+    assert commands[-1] == failure
+    assert "push" not in commands
+    assert git(remote, "rev-parse", "main") == before
+    index = [] if failure == "add" else ["--cached"]
+    assert git(bot, "diff", *index, "--name-only", "--", "data.json") == "data.json"
+    assert "finish the rebuild before retrying" in result.stderr
+
+
+def test_unchanged_rebuild_pushes_without_committing(world):
+    remote, bot, person, shim = world
+    bot_run(bot)
+    write(person, "data/registry/rules.csv", "rule\nnew rule\n")
+    generated = {
+        "data.json": "built from: 1,Bot name;|new rule;",
+        "CATALOG.md": "catalog 1,Bot name;",
+        "data/catalog.csv": "catalog 1,Bot name;|new rule;",
+        "data/ccn_ein.csv": "ein 1,Bot name;|new rule;",
+    }
+    for path, content in generated.items():
+        write(person, path, content + "\n")
+    git(person, "commit", "-qam", "current catalog")
+    git(person, "push", "-q", "origin", "HEAD:main")
+    trace_after_rebuild(shim)
+
+    result = push(bot, shim)
+    assert result.returncode == 0, result.stderr
+    commands = (bot / ".git/rebuild-commands").read_text().splitlines()
+    assert "commit" not in commands
+    assert git(remote, "show", "main:data/discovery/domains.csv") == "domain\nbot crawl"
+    for path, content in generated.items():
+        assert git(remote, "show", f"main:{path}") == content
+
+
 def test_a_change_to_a_file_the_bot_did_not_touch_is_never_undone(world):
     """The #30 case: a redacted snapshot and a regenerated data.json land while a discover run is in progress."""
     remote, bot, person, shim = world
@@ -155,6 +216,37 @@ def test_a_conflict_in_a_file_that_a_person_edits_stops_the_push_with_an_error(w
     assert r.returncode != 0 and "domains.csv" in r.stderr
     assert git(remote, "rev-parse", "main") == before  # nothing was pushed
     assert git(bot, "status", "--short", "--untracked-files=no") == ""  # and the rebase was aborted, not left half done
+
+
+def test_two_conflicting_commits_are_resolved_before_rebuilding(world):
+    remote, bot, person, shim = world
+    bot_run(bot)
+    write(bot, "data.json", "second build\n")
+    git(bot, "commit", "-qam", "second build")
+    write(person, "data.json", "another build\n")
+    git(person, "commit", "-qam", "another build")
+    git(person, "push", "-q", "origin", "HEAD:main")
+    result = push(bot, shim)
+    assert result.returncode == 0, result.stderr
+    assert git(remote, "show", "main:data.json") == "built from: 1,Bot name;|old;"
+
+
+@pytest.mark.parametrize(("command", "path"), [
+    ("checkout", "data.json"), ("checkout", "data/registry/hospitals.csv"), ("add", "data.json"),
+])
+def test_failed_conflict_resolution_aborts_rebase(world, command, path):
+    remote, bot, person, shim = world
+    bot_run(bot)
+    original = git(bot, "rev-parse", "HEAD")
+    write(person, path, "person edit\n")
+    git(person, "commit", "-qam", "person edit")
+    git(person, "push", "-q", "origin", "HEAD:main")
+    wrap_git(shim, f'if [ "$1" = "{command}" ] && [ ! -f .git/failed ]; then touch .git/failed; exit 2; fi')
+    assert push(bot, shim).returncode != 0
+    assert git(remote, "rev-parse", "main") == git(person, "rev-parse", "HEAD")
+    assert git(bot, "symbolic-ref", "--short", "HEAD") == "main"
+    assert git(bot, "rev-parse", "HEAD") == original
+    assert git(bot, "status", "--short") == ""
 
 
 def test_a_person_s_change_to_the_run_s_own_tables_loses_to_the_run(world):
