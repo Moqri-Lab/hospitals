@@ -3,7 +3,6 @@ the listed locations back to registry hospitals (CCNs)."""
 
 from __future__ import annotations
 
-import codecs
 import csv
 import datetime as dt
 import io
@@ -12,7 +11,7 @@ import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from difflib import SequenceMatcher
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 import pandas as pd
@@ -111,7 +110,6 @@ def access_issue(status, error: str, body: bytes = b"") -> str:
     return "connection failed" if e else ""
 
 
-@lru_cache(maxsize=None)  # a pure function of three strings; match() asks for the same pair many times
 def hospital_score(name: str, city: str, loc: str) -> float:
     """name_score plus a bonus when the location name mentions the hospital's city
     (e.g. "Corewell Health Dearborn" for "Beaumont Hospital - Dearborn")."""
@@ -127,7 +125,7 @@ def fetch_archive(sess, host: str):
     """Latest Internet Archive (Wayback Machine) copy of https://<host>/cms-hpt.txt.
 
     A public archive copy, used only when the live file cannot be read. Returns
-    (body, archived_url, YYYY-MM-DD) or None."""
+    (body, archived_url, YYYY-MM-DD, truncated) or None."""
     try:
         r = sess.get("https://archive.org/wayback/available",
                      params={"url": f"{host}/cms-hpt.txt"}, timeout=20)
@@ -141,7 +139,7 @@ def fetch_archive(sess, host: str):
     f = http.fetch_head(sess, raw, max_bytes=5_000_000, timeout=30)
     if f.status != 200 or not f.body or b"<html" in f.body[:2000].lower():
         return None
-    return f.body, f"https://web.archive.org/web/{ts}/https://{host}/cms-hpt.txt", f"{ts[:4]}-{ts[4:6]}-{ts[6:8]}"
+    return f.body, f"https://web.archive.org/web/{ts}/https://{host}/cms-hpt.txt", f"{ts[:4]}-{ts[4:6]}-{ts[6:8]}", f.truncated
 
 
 _CC_INDEXES: list[str] = []
@@ -151,7 +149,7 @@ def fetch_commoncrawl(sess, host: str, n_indexes: int = 1):
     """Latest Common Crawl capture of https://<host>/cms-hpt.txt (public web archive).
 
     Looks the URL up in the newest crawl indexes and reads just that one WARC
-    record with an HTTP Range request. Returns (body, record_url, YYYY-MM-DD) or None."""
+    record with an HTTP Range request. Returns (body, record_url, YYYY-MM-DD, truncated) or None."""
     import gzip
     import json as _json
     try:
@@ -173,11 +171,12 @@ def fetch_commoncrawl(sess, host: str, n_indexes: int = 1):
             rec = gzip.decompress(w.content)
             # WARC headers, blank line, HTTP headers, blank line, body
             parts = rec.split(b"\r\n\r\n", 2)
-            body = parts[2] if len(parts) == 3 else b""
+            body = parts[2].removesuffix(b"\r\n\r\n") if len(parts) == 3 else b""
             if not body or b"<html" in body[:2000].lower():
                 continue
             ts = c["timestamp"]
-            return body, f"{api}?url={host}/cms-hpt.txt", f"{ts[:4]}-{ts[4:6]}-{ts[6:8]}"
+            truncated = any(line.lower().startswith(b"warc-truncated:") for line in parts[0].splitlines())
+            return body, f"{api}?url={host}/cms-hpt.txt", f"{ts[:4]}-{ts[4:6]}-{ts[6:8]}", truncated
     except Exception:  # noqa: BLE001
         return None
     return None
@@ -188,15 +187,15 @@ def _hosts(domain: str) -> list[str]:
 
 
 def archived_copy(sess, domain: str):
-    """(source, url, body) from the Internet Archive, else Common Crawl, else None."""
+    """(source, url, body, truncated) from the Internet Archive, else Common Crawl, else None."""
     for host in _hosts(domain):
         arc = fetch_archive(sess, host)
         if arc:
-            return f"Internet Archive {arc[2]}", arc[1], arc[0]
+            return f"Internet Archive {arc[2]}", arc[1], arc[0], arc[3]
     for host in _hosts(domain):
         arc = fetch_commoncrawl(sess, host)
         if arc:
-            return f"Common Crawl {arc[2]}", arc[1], arc[0]
+            return f"Common Crawl {arc[2]}", arc[1], arc[0], arc[3]
     return None
 
 
@@ -255,15 +254,15 @@ def fetch_domain(sess, domain: str, archive: bool = False) -> dict:
     }
     if issue:
         snap = SNAPSHOT_DIR / f"{domain}.txt"
-        alt = ("saved copy", f"snapshot:{snap.name}", snap.read_bytes()) if snap.exists() else \
+        alt = ("saved copy", f"snapshot:{snap.name}", snap.read_bytes(), False) if snap.exists() else \
             (archived_copy(sess, domain) if archive else None)
         if alt:
             rec.update(source=alt[0], url=alt[1])
-            f.body, f.status = alt[2], 200
+            f.body, f.truncated, f.status = alt[2], alt[3], 200
         rec["bytes"] = len(f.body)
     entries = []
     if f.status == 200 and f.body:
-        parsed = parse_safely(http.decode_text(f.body))
+        parsed = parse_safely(http.decode_text(f.body, truncated=f.truncated))
         rec["parse_issues"] = "; ".join(parsed.issues)
         rec["n_entries"] = len(parsed.entries)
         rec["found"] = parsed.ok
@@ -306,7 +305,6 @@ def load_location_overrides() -> dict[str, list[str]]:
 ENTRY_FIELDS = ["location_name", "source_page_url", "mrf_url", "has_contact", "issues"]
 
 
-@lru_cache(maxsize=None)
 def loc_cover(name: str, city: str, loc: str, common: frozenset = frozenset()) -> int:
     """How many distinctive words of a cms-hpt.txt location name appear in a hospital's
     name or city (``common``: words such as a system brand shared by many entries)."""
@@ -331,6 +329,8 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
     hospital can publish several price files). If none passes, the single best
     entry is kept as ``low-confidence`` so a human can check it.
     """
+    score = cache(hospital_score)
+    coverage = cache(loc_cover)
     found = set(domains_df.loc[domains_df["found"].astype(str) == "True", "domain"]) if len(domains_df) else set()
     blocked = set()
     if len(domains_df):
@@ -341,8 +341,8 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
                        | ((iss != "") & ~iss.str.startswith("no cms-hpt.txt")))
         bad = (domains_df["found"].astype(str) != "True") & unreachable
         blocked = set(domains_df.loc[bad, "domain"])
-    by_domain = {d: g for d, g in entries.groupby("domain")} if len(entries) else {}
-    common = {d: common_words(g["location_name"]) for d, g in by_domain.items()}
+    by_domain = {d: g.to_dict("records") for d, g in entries.groupby("domain")} if len(entries) else {}
+    common = {d: common_words(e["location_name"] for e in g) for d, g in by_domain.items()}
     # Other registry hospitals on the same domain compete for each entry, so a
     # system's file for "Hospital B" isn't attached to "Hospital A".
     universe = reg if universe is None else universe
@@ -355,7 +355,7 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
     def owner_score(d: str, loc: str, ccn: str) -> tuple[float, int]:
         key = (d, loc, ccn)
         if key not in best_owner:
-            best_owner[key] = max(((hospital_score(n, ci, loc), loc_cover(n, ci, loc, common.get(d, frozenset())))
+            best_owner[key] = max(((score(n, ci, loc), coverage(n, ci, loc, common.get(d, frozenset())))
                                    for c, n, ci in rivals.get(d, []) if c != ccn), default=(0.0, 0))
         return best_owner[key]
 
@@ -366,7 +366,7 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
         key = (d, loc, ccn)
         if key not in raw_owner:
             raw_owner[key] = max((name_score(n, loc) for c, n, ci in rivals.get(d, [])
-                                  if c != ccn and hospital_score(n, ci, loc) == rs), default=0.0)
+                                  if c != ccn and score(n, ci, loc) == rs), default=0.0)
         return raw_owner[key]
 
     def owns(sc: float, d: str, loc: str, h) -> bool:
@@ -378,7 +378,7 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
         city both get the bonus and can both reach 1.0, so "Houston Methodist West
         Hospital" would otherwise go to Houston Methodist Hospital as well (#19)."""
         rs, rc = owner_score(d, loc, h["ccn"])
-        cover = loc_cover(h["name"], h.get("city", ""), loc, common.get(d, frozenset()))
+        cover = coverage(h["name"], h.get("city", ""), loc, common.get(d, frozenset()))
         if sc == rs and cover <= rc and name_score(h["name"], loc) < rival_raw(d, loc, h["ccn"], rs):
             return False
         return sc >= rs or cover > rc
@@ -390,9 +390,9 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
     # and within 0.12 of that hospital's best entry on the domain, as below.
     claimed: dict[tuple[str, str], set[str]] = {}
     for d, g in by_domain.items():
-        locs = list(zip(g["location_name"], g["mrf_url"]))
+        locs = [(e["location_name"], e["mrf_url"]) for e in g]
         for c, n, ci in rivals.get(d, []):
-            scores = [hospital_score(n, ci, loc) for loc, _ in locs]
+            scores = [score(n, ci, loc) for loc, _ in locs]
             top = max(scores, default=0.0)
             for (loc, url), sc in zip(locs, scores):
                 if sc >= threshold and sc >= top - 0.12:
@@ -408,7 +408,7 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
         base = {"ccn": h["ccn"], "hpt_txt_found": any(d in found for d in doms)}
         if h["ccn"] in overrides:
             wanted = {n.lower() for n in overrides[h["ccn"]] if n}
-            hits = [(d, e) for d in doms for _, e in by_domain.get(d, pd.DataFrame()).iterrows()
+            hits = [(d, e) for d in doms for e in by_domain.get(d, ())
                     if str(e["location_name"]).strip().lower() in wanted]
             if not wanted or hits:
                 if not hits:
@@ -427,11 +427,8 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
                 continue
         scored = []
         for d in doms:
-            g = by_domain.get(d)
-            if g is None:
-                continue
-            for _, e in g.iterrows():
-                scored.append((hospital_score(h["name"], h.get("city", ""), e["location_name"]), d, e))
+            for e in by_domain.get(d, ()):
+                scored.append((score(h["name"], h.get("city", ""), e["location_name"]), d, e))
         if not scored:
             tried = [d for d in doms if d in blocked] or doms
             out.append({**base, "hpt_txt_domain": tried[0] if tried else "", "match_score": None,
@@ -463,11 +460,11 @@ def match(reg: pd.DataFrame, domains_df: pd.DataFrame, entries: pd.DataFrame,
                 g = by_domain.get(d)
                 if g is None:
                     continue
-                hits = [e for _, e in g.iterrows() if in_city(e["location_name"], h["city"])]
+                hits = [e for e in g if in_city(e["location_name"], h["city"])]
                 same_city = [c for c, _, ci in rivals.get(d, []) if c != h["ccn"]
                              and str(ci).strip().lower() == str(h["city"]).strip().lower()]
                 if len({e["mrf_url"] for e in hits}) == 1 and not same_city:
-                    good = [(hospital_score(h["name"], h["city"], e["location_name"]), d, e) for e in hits]
+                    good = [(score(h["name"], h["city"], e["location_name"]), d, e) for e in hits]
                     status = "matched-city"
                     break
         chosen = good or scored[:1]
@@ -501,8 +498,9 @@ HEADER_SECONDS = 60
 NO_HEADER_FORMATS = ("zip", "xlsx", "xls", "gzip")  # last_updated_on can't be read from their first bytes
 
 
-def read_header(sess, url: str, n: int = HEADER_BYTES, max_seconds: float = HEADER_SECONDS) -> bytes:
-    """The first n bytes of a price file, from one Range request. Reading stops after n bytes
+def read_header(sess, url: str, n: int = HEADER_BYTES, max_seconds: float = HEADER_SECONDS) -> tuple[bytes, bool]:
+    """The first n bytes of a price file and whether they may be truncated.
+    Uses one Range request. Reading stops after n bytes
     even when a server ignores Range and starts sending the whole file, and after max_seconds
     in all (timeout=30 only limits the wait for each piece, so a slow server could hold a worker)."""
     buf = b""
@@ -510,24 +508,29 @@ def read_header(sess, url: str, n: int = HEADER_BYTES, max_seconds: float = HEAD
     with sess.get(url, allow_redirects=True, timeout=30, stream=True,
                   headers={"Range": f"bytes=0-{n - 1}"}) as g:
         if g.status_code >= 400:
-            return b""
+            return b"", False
+        partial_range = False
+        if g.status_code == 206:
+            span = re.fullmatch(r"bytes 0-(\d+)/(\d+)", g.headers.get("Content-Range", ""), re.I)
+            partial_range = not span or int(span[1]) + 1 != int(span[2])
         for chunk in g.iter_content(chunk_size=4096):
             buf += chunk
             if len(buf) >= n or time.monotonic() > deadline:
-                break
-    return buf[:n]
+                complete = (len(buf) <= n and not partial_range
+                            and not g.headers.get("Content-Encoding")
+                            and g.headers.get("Content-Length") == str(len(buf)))
+                return buf[:n], not complete
+    return buf, partial_range
 
 
-def last_updated_on(head: bytes) -> str:
+def last_updated_on(head: bytes, *, truncated: bool = False) -> str:
     """The last_updated_on date a price file gives for itself (CMS template v2 and v3), as written:
     from the second row of a CSV file (blank rows skipped), or the last_updated_on field of a JSON
     file. Empty when it is not in these bytes: ZIP, Excel and gzip files, other layouts, or JSON
     with the field further down."""
     if not head or head[:2] in (b"PK", b"\x1f\x8b"):  # ZIP or Excel (xlsx), gzip
         return ""
-    # drop a UTF-8 byte-order mark first: if the 16 KB cut splits a character, decode_text
-    # falls back to cp1252, which would turn the mark into three stray letters
-    text = http.decode_text(head.removeprefix(codecs.BOM_UTF8)).lstrip(" \t\r\n")
+    text = http.decode_text(head, truncated=truncated).lstrip(" \t\r\n")
     if text[:1] in ("{", "["):
         m = re.search(r'"last_updated_on"\s*:\s*"([^"]{1,40})"', text)
         return m.group(1).strip() if m else ""
@@ -587,7 +590,8 @@ def head_mrf(sess, url: str) -> dict:
     fmt = mrf_format(url, rec["mrf_content_type"], rec["mrf_filename"], rec["mrf_final_url"])
     if rec["mrf_http_status"] is not None and rec["mrf_http_status"] < 400 and fmt not in NO_HEADER_FORMATS:
         try:
-            rec["mrf_last_updated_on"] = last_updated_on(read_header(sess, url))
+            head, truncated = read_header(sess, url)
+            rec["mrf_last_updated_on"] = last_updated_on(head, truncated=truncated)
         except Exception:  # noqa: BLE001
             pass  # the date is optional: keep the HEAD result
     return rec
@@ -716,37 +720,43 @@ def archive_pass(reg: pd.DataFrame, dom_df: pd.DataFrame, ent_df: pd.DataFrame,
     for ds in reg["domains"]:
         doms = ds.split()
         if doms and not any(d in found for d in doms):
-            todo += [d for d in doms if d not in todo and issue.get(d)
-                     and issue[d] != "website address does not resolve"]
+            for d in doms:
+                if d not in todo and issue.get(d) and issue[d] != "website address does not resolve":
+                    todo.append(d)
     if not todo:
         return dom_df, ent_df
     print(f"trying archive copies for {len(todo)} unreadable domains", flush=True)
     sess = http.session(retries=1)
     new_entries = []
-    res = {}
+    tried = read = 0
     ex = ThreadPoolExecutor(max_workers=min(workers, 16))
     futs = {ex.submit(archived_copy, sess, d): d for d in todo}
     try:  # archives can be very slow: stop after ARCHIVE_MINUTES and keep what came back
-        for i, fut in enumerate(as_completed(futs, timeout=ARCHIVE_MINUTES * 60), 1):
+        for fut in as_completed(futs, timeout=ARCHIVE_MINUTES * 60):
+            d = futs.pop(fut)
+            tried += 1
             try:
-                res[futs[fut]] = fut.result()
+                alt = fut.result()
             except Exception:  # noqa: BLE001
-                res[futs[fut]] = None
+                alt = None
+            del fut
+            if alt:
+                read += 1
+                parsed = parse_safely(http.decode_text(alt[2], truncated=alt[3]))
+                i = dom_df.index[dom_df["domain"] == d][0]
+                dom_df.loc[i, ["source", "url", "bytes", "n_entries", "parse_issues", "found"]] = [
+                    alt[0], alt[1], len(alt[2]), len(parsed.entries), "; ".join(parsed.issues), parsed.ok]
+                del alt
+                if parsed.ok:
+                    new_entries.extend(dict(domain=d, **e.as_dict()) for e in parsed.entries)
+                del parsed
             progress.report("step 1 of 2, archived copies (Internet Archive, Common Crawl) tried "
-                            "for unreadable websites", i, len(todo), force=i == len(todo))
+                            "for unreadable websites", tried, len(todo), force=tried == len(todo))
     except TimeoutError:
-        print(f"  archive pass stopped after {ARCHIVE_MINUTES} min: {len(res)} of {len(todo)} tried", flush=True)
-    ex.shutdown(wait=False, cancel_futures=True)
-    for d, alt in res.items():
-        if not alt:
-            continue
-        parsed = parse_safely(http.decode_text(alt[2]))
-        i = dom_df.index[dom_df["domain"] == d][0]
-        dom_df.loc[i, ["source", "url", "bytes", "n_entries", "parse_issues", "found"]] = [
-            alt[0], alt[1], len(alt[2]), len(parsed.entries), "; ".join(parsed.issues), parsed.ok]
-        if parsed.ok:
-            new_entries += [dict(domain=d, **e.as_dict()) for e in parsed.entries]
-    print(f"  {sum(1 for a in res.values() if a)} read from archives", flush=True)
+        print(f"  archive pass stopped after {ARCHIVE_MINUTES} min: {tried} of {len(todo)} tried", flush=True)
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
+    print(f"  {read} read from archives", flush=True)
     if new_entries:
         ent_df = pd.concat([ent_df, pd.DataFrame(new_entries)], ignore_index=True)
     return dom_df, ent_df

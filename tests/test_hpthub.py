@@ -2,6 +2,7 @@ import csv
 import re
 
 import pandas as pd
+import pytest
 
 from hpthub import hpttxt, registry
 from hpthub.discover import access_issue, match, mrf_format, name_score
@@ -185,6 +186,32 @@ def test_last_updated_on_from_first_bytes():
     assert last_updated_on(b"") == ""
 
 
+@pytest.mark.parametrize("status,remaining,expected", [(200, 0, "Café"), (206, 0, "Café"), (206, 20, "Caf")])
+def test_header_decoding_depends_on_whether_the_file_ends(status, remaining, expected):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    from hpthub import discover
+
+    body = b"name,last_updated_on\nx,Caf\xe9"
+    url = "https://h.org/a.csv"
+    headers = {"Content-Length": str(len(body))}
+    if status == 206:
+        headers["Content-Range"] = f"bytes 0-{len(body) - 1}/{len(body) + remaining}"
+    response = SimpleNamespace(status_code=status, headers=headers,
+                               iter_content=lambda chunk_size: iter([body]))
+    sess = SimpleNamespace(head=lambda *a, **kw: SimpleNamespace(status_code=200, headers={}, url=url),
+                           get=lambda *a, **kw: nullcontext(response))
+    assert discover.head_mrf(sess, url)["mrf_last_updated_on"] == expected
+
+
+def test_complete_date_value_keeps_final_windows_character():
+    from hpthub.discover import last_updated_on
+
+    assert last_updated_on(b"last_updated_on,name\nx,Caf\xe9") == "x"
+    assert last_updated_on(b"name,last_updated_on\nx,Caf\xe9") == "Café"
+
+
 def test_head_mrf_reads_date_from_first_16_kb_only():
     from hpthub import discover
 
@@ -258,7 +285,8 @@ def test_head_mrf_reads_date_from_first_16_kb_only():
     assert rec["mrf_http_status"] == 200 and rec["mrf_last_updated_on"] == "" and rec["mrf_error"] == ""
 
     s = Session()  # a slow server: reading stops at the time limit even before 16 KB
-    assert len(discover.read_header(s, "https://h.org/a.csv", max_seconds=-1)) == 4096
+    head, truncated = discover.read_header(s, "https://h.org/a.csv", max_seconds=-1)
+    assert len(head) == 4096 and truncated
 
     s = Session()  # an unverifiable certificate: record why, instead of leaving every field blank
     s.head = lambda *a, **k: (_ for _ in ()).throw(requests.exceptions.SSLError("certificate verify failed"))
@@ -813,3 +841,30 @@ def test_price_totals_ignores_missing_urls():
     assert totals["hospitals_with_files"] == 0
     assert totals["broken_links"] == 0
     assert totals["est_prices"] == 0
+
+
+def test_invalid_byte_does_not_change_valid_utf8_text():
+    from hpthub import http
+    name = "Hôpital"
+    assert http.decode_text(name.encode() + b"\n\xff") == name + "\n\ufffd"
+    assert http.decode_text(b"\xef\xbb\xbfA\xff") == "A\ufffd"
+    assert http.decode_text("Hôpital d’été".encode("cp1252")) == "Hôpital d’été"
+
+
+@pytest.mark.parametrize("name", ["Hôpital Â®", "ST. RENÉ’S – Hôpital"])
+def test_cp1252_with_incidental_utf8_sequences(name):
+    from hpthub import http
+
+    assert http.decode_text(name.encode("cp1252")) == name
+
+
+def test_a_header_cut_inside_a_character_preserves_earlier_text():
+    from hpthub.discover import last_updated_on
+    assert last_updated_on('last_updated_on,name\nété,Hôpital'.encode() + b"\xc3", truncated=True) == "été"
+
+
+def test_only_a_known_prefix_can_drop_an_unfinished_character():
+    from hpthub import http
+    body = b"rate: \xc3"
+    assert http.decode_text(body) == "rate: Ã"
+    assert http.decode_text(body, truncated=True) == "rate: "

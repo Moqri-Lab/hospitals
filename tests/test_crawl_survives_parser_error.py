@@ -114,10 +114,86 @@ def test_the_archive_pass_also_survives_a_parser_error(monkeypatch):
     reg = pd.DataFrame([{"ccn": "000001", "domains": "bad.org"}])
     dom = pd.DataFrame([{"domain": "bad.org", "access_issue": "refused automated access (HTTP 403)", "found": False,
                          "source": "", "url": "", "bytes": 0, "n_entries": 0, "parse_issues": ""}])
-    monkeypatch.setattr(discover, "archived_copy", lambda sess, d: ("Internet Archive 2026", "https://web.archive.org/x", BAD))
+    monkeypatch.setattr(discover, "archived_copy", lambda sess, d: ("Internet Archive 2026", "https://web.archive.org/x", BAD, False))
 
     dom, ent = discover.archive_pass(reg, dom, pd.DataFrame())
 
     assert dom.loc[0, "parse_issues"] == "fatal: parser error (ValueError)"
     assert dom.loc[0, "access_issue"] == "refused automated access (HTTP 403)"  # why the live file was not read
     assert not bool(dom.loc[0, "found"]) and dom.loc[0, "n_entries"] == 0 and len(ent) == 0
+
+
+def test_archive_releases_each_capture_before_waiting_again(monkeypatch):
+    import weakref
+
+    class Body(bytearray):
+        pass
+
+    bodies = {}
+    domains = ["first.org", "second.org"]
+    reg = pd.DataFrame({"domains": ["first.org first.org", "second.org"]})
+    dom = pd.DataFrame({"domain": domains, "found": False, "access_issue": "timed out"})
+
+    def capture(sess, domain):
+        body = Body(GOOD)
+        bodies[domain] = weakref.ref(body)
+        return "archive", "https://archive.org/", body, False
+
+    completed = discover.as_completed
+
+    def completions(futures, timeout):
+        for future in completed(futures, timeout=timeout):
+            domain = futures[future]
+            yield future
+            del future
+            assert bodies[domain]() is None
+
+    monkeypatch.setattr(discover, "archived_copy", capture)
+    monkeypatch.setattr(discover, "as_completed", completions)
+    dom, ent = discover.archive_pass(reg, dom, pd.DataFrame())
+    assert dom["found"].all() and sorted(ent["domain"]) == domains
+
+
+def test_wayback_cut_inside_a_character_uses_prefix_decoding(monkeypatch):
+    from types import SimpleNamespace
+
+    def request(url, **kwargs):
+        snap = {"available": True, "status": "200", "timestamp": "20260101"}
+        return SimpleNamespace(json=lambda: {"archived_snapshots": {"closest": snap}})
+
+    body = b"location-name: North\xc3"
+    partial = fetched("archive", body)
+    partial.truncated = True
+    monkeypatch.setattr(http, "fetch_head", lambda *a, **kw: partial)
+    monkeypatch.setattr(http, "session", lambda **kw: SimpleNamespace(get=request))
+    dom = pd.DataFrame({"domain": ["north.org"], "found": False, "access_issue": "timed out"})
+    _, entries = discover.archive_pass(pd.DataFrame({"domains": ["north.org"]}), dom, pd.DataFrame())
+    assert list(entries["location_name"]) == ["North"]
+
+
+def test_commoncrawl_decodes_only_marked_records_as_prefixes(monkeypatch):
+    import gzip
+    import json
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(discover, "fetch_archive", lambda *a: None)
+    monkeypatch.setattr(discover, "_CC_INDEXES", ["index"])
+    cap = {"status": "200", "offset": "0", "timestamp": "20260101", "filename": "capture"}
+
+    def request(url, **kwargs):
+        if url == "index":
+            return SimpleNamespace(status_code=200, text=json.dumps(cap))
+        return SimpleNamespace(content=record)
+
+    for marked, name, suffix in [(True, "Hôpital", ""), (False, "North", "Ã")]:
+        body = f"location-name: {name}\nmrf-url: https://a.org/".encode() + b"\xc3"
+        block = b"HTTP/1.1 200 OK\r\nWARC-Truncated: length\r\n\r\n" + body
+        headers = f"WARC/1.0\r\nContent-Length: {len(block)}".encode()
+        if marked:
+            headers += b"\r\nWaRc-TrUnCaTeD: length"
+        record = gzip.compress(headers + b"\r\n\r\n" + block + b"\r\n\r\n")
+        cap["length"] = str(len(record))
+        _, _, captured, truncated = discover.archived_copy(SimpleNamespace(get=request), "a.org")
+        entry, = hpttxt.parse(http.decode_text(captured, truncated=truncated)).entries
+        assert entry.mrf_url == "https://a.org/" + suffix
+        assert entry.location_name == name
