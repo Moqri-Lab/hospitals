@@ -8,11 +8,16 @@ Two ways to propose a website for a hospital with no known domain:
   2. Name guess: domains built from the hospital's name, e.g. "Wiregrass Medical
      Center" -> wiregrassmedicalcenter.org / .com, wiregrassmc.org, ...
 
-A proposed website is kept only if its own home page shows the hospital's
-address (ZIP code plus street number, or ZIP code plus city), so a hospital of
-the same name in another state is not picked up. Guesses must also have a
-cms-hpt.txt naming the hospital, or a home page naming it. Every kept website is
-still checked by the normal crawl, which reads its cms-hpt.txt.
+For address evidence, the home page must show the ZIP plus either:
+  * the street number and one of the first two significant street words, or
+  * the city and state (full name or abbreviation).
+
+A cms-hpt.txt cross-match needs no address evidence if the name score is
+at least 0.98 and the site already serves hospitals in the same state.
+A name guess with a matching cms-hpt.txt listing needs either form of address
+evidence. Without a matching listing, the home page must name the hospital
+and satisfy the street rule. The normal crawl still checks each kept website's
+cms-hpt.txt.
 
 Only home pages and cms-hpt.txt files are fetched; price files are never touched.
 
