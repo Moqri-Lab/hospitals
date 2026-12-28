@@ -232,7 +232,10 @@ def osm(_path: str = "") -> dict[str, str]:
             try:
                 r = requests.post(ep, data={"data": OVERPASS}, headers=UA, timeout=1000)
                 r.raise_for_status()
-                els = r.json()["elements"]
+                data = r.json()
+                if data.get("remark"):
+                    raise ValueError(f"Overpass error: {data['remark']}")
+                els = data["elements"]
                 break
             except Exception as ex:  # busy or rate-limited mirror: try the next one
                 print(f"{ep}: {ex}")
