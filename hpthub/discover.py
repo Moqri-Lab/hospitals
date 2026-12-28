@@ -90,6 +90,8 @@ def access_issue(status, error: str, body: bytes = b"") -> str:
     e = error or ""
     if status == 200 and body and b"<html" not in body[:2000].lower():
         return ""
+    if "label empty or too long" in e:
+        return "website address does not resolve"
     if status == 403:
         return "refused automated access (HTTP 403)"
     if status == 202:  # AWS WAF and similar bot checks answer a challenge with 202
@@ -208,9 +210,6 @@ UNREADABLE = "cms-hpt.txt could not be read (error in our parser)"
 def parse_safely(text: str) -> hpttxt.HptFile:
     """hpttxt.parse(), with an error inside the parser recorded as a fatal issue of this one file.
 
-    fetch_domain() runs in crawl()'s worker threads and crawl() reads every result without a try,
-    so an exception from the parser would stop the whole run. It now costs one website instead.
-
     Only the error's type is recorded. Its message can quote the file, the file can hold staff
     names and emails, and parse_issues is published in data/discovery/domains.csv."""
     try:
@@ -231,7 +230,7 @@ def fetch_domain(sess, domain: str, archive: bool = False) -> dict:
     in ``access_issue`` either way. A live file that was fetched but that our parser
     failed on also gets a reason there, so it is not mistaken for a missing file."""
     hosts = _hosts(domain)
-    f, url, attempts = None, "", []
+    f, attempts = None, []
     for host in hosts:
         url = f"https://{host}/cms-hpt.txt"
         f = http.fetch_text(sess, url, max_bytes=5_000_000, timeout=20)
@@ -246,24 +245,36 @@ def fetch_domain(sess, domain: str, archive: bool = False) -> dict:
         if a.startswith(("refused", "rate-limited", "TLS", "timed out")):
             issue = a
             break
+    alt = _saved_copy(domain) if issue else None
+    if issue and not alt and archive:
+        alt = archived_copy(sess, domain)
+    return _domain_result(domain, f, issue, alt)
+
+
+def _saved_copy(domain: str):
+    snap = SNAPSHOT_DIR / f"{domain}.txt"
+    try:
+        body = snap.read_bytes()
+    except FileNotFoundError:
+        return None
+    return "saved copy", f"snapshot:{snap.name}", body
+
+
+def _domain_result(domain: str, f: http.Fetched, issue: str, alt=None) -> dict:
     rec = {
-        "domain": domain, "url": url, "final_url": f.final_url, "http_status": f.status,
+        "domain": domain, "url": f.url, "final_url": f.final_url, "http_status": f.status,
         "content_type": f.content_type, "bytes": len(f.body), "error": f.error,
         "access_issue": issue, "source": "live" if not issue else "",
         "n_entries": 0, "parse_issues": "", "found": False,
         "checked_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
     }
-    if issue:
-        snap = SNAPSHOT_DIR / f"{domain}.txt"
-        alt = ("saved copy", f"snapshot:{snap.name}", snap.read_bytes()) if snap.exists() else \
-            (archived_copy(sess, domain) if archive else None)
-        if alt:
-            rec.update(source=alt[0], url=alt[1])
-            f.body, f.status = alt[2], 200
-        rec["bytes"] = len(f.body)
+    status, body = f.status, f.body
+    if alt:
+        rec.update(source=alt[0], url=alt[1], bytes=len(alt[2]))
+        status, body = 200, alt[2]
     entries = []
-    if f.status == 200 and f.body:
-        parsed = parse_safely(http.decode_text(f.body))
+    if status == 200 and body:
+        parsed = parse_safely(http.decode_text(body))
         rec["parse_issues"] = "; ".join(parsed.issues)
         rec["n_entries"] = len(parsed.entries)
         rec["found"] = parsed.ok
@@ -282,7 +293,17 @@ def crawl(domains: list[str], workers: int = 16) -> tuple[pd.DataFrame, pd.DataF
     with ThreadPoolExecutor(max_workers=workers) as ex:
         futs = {ex.submit(fetch_domain, sess, d): d for d in domains}
         for i, fut in enumerate(as_completed(futs), 1):
-            res = fut.result()
+            try:
+                res = fut.result()
+            except Exception as e:  # noqa: BLE001
+                domain = futs[fut]
+                f = http.Fetched("", "", None, "", None, "", b"", False, error=type(e).__name__)
+                issue = "website check failed"
+                try:
+                    res = _domain_result(domain, f, issue, _saved_copy(domain))
+                except Exception as saved_error:  # noqa: BLE001
+                    f.error += f"; saved copy: {type(saved_error).__name__}"
+                    res = _domain_result(domain, f, issue)
             dom_rows.append(res["domain"])
             entry_rows.extend(res["entries"])
             if i % 50 == 0 or i == len(domains):
@@ -576,7 +597,7 @@ def head_mrf(sess, url: str) -> dict:
         rec["mrf_filename"] = mfn.group(1).strip() if mfn else ""
         cl = r.headers.get("Content-Length")
         rec.update(mrf_http_status=r.status_code, mrf_content_type=r.headers.get("Content-Type", ""),
-                   mrf_bytes=int(cl) if cl and cl.isdigit() else None,
+                   mrf_bytes=int(cl) if cl and cl.isascii() and cl.isdigit() else None,
                    mrf_last_modified=r.headers.get("Last-Modified", ""), mrf_final_url=r.url)
         if not plausible_size(rec["mrf_bytes"], rec["mrf_content_type"]):
             rec["mrf_bytes"] = None
