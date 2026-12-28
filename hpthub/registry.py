@@ -180,6 +180,14 @@ POS_OWNERSHIP = {
 }
 
 
+NAME_OVERRIDES = {
+    # CMS's own Provider of Services and Hospital General Information files
+    # misspell this name ("Missississippi"), so title_case() faithfully
+    # reproduces the typo (#128).
+    "250042": "Northwest Mississippi Regional Medical Center",
+}
+
+
 def title_case(s: str) -> str:
     """str.title() without its apostrophe and Mc errors: "CHILDREN'S" gives "Children's", "MCMILLAN" gives "McMillan".
 
@@ -228,6 +236,7 @@ def load_cms(cms_dir: Path = CMS_DIR) -> pd.DataFrame:
     df = pd.DataFrame(rows)
     for c in ("name", "address", "city", "pos_name"):
         df[c] = df[c].map(title_case)
+    df["name"] = df.apply(lambda r: NAME_OVERRIDES.get(r["ccn"], r["name"]), axis=1)
     return df
 
 
