@@ -35,6 +35,7 @@ import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor, TimeoutError, as_completed
 from pathlib import Path
+from threading import BoundedSemaphore
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pandas as pd  # noqa: E402
@@ -98,16 +99,30 @@ def resolves(domain: str) -> bool:
     return False
 
 
+_FETCH_LIMIT = 64
+_FETCH_SECONDS = 30
+_FETCH_POOL = ThreadPoolExecutor(max_workers=_FETCH_LIMIT)
+_FETCH_SLOTS = BoundedSemaphore(_FETCH_LIMIT)
+
+
+class FetchCapacityError(RuntimeError):
+    pass
+
+
 def _get(sess, url: str, max_bytes: int):
-    """fetch_text with a hard 30 s deadline, so a slow-drip server can't hold a worker."""
-    one = ThreadPoolExecutor(max_workers=1)
-    fut = one.submit(http.fetch_text, sess, url, max_bytes=max_bytes, timeout=15)
+    if not _FETCH_SLOTS.acquire(timeout=_FETCH_SECONDS):
+        raise FetchCapacityError("Timed out waiting for fetch capacity")
     try:
-        return fut.result(timeout=30)
+        fut = _FETCH_POOL.submit(http.fetch_text, sess, url, max_bytes=max_bytes, timeout=15)
+    except BaseException:
+        _FETCH_SLOTS.release()
+        raise
+    # The caller can time out before the underlying request finishes.
+    fut.add_done_callback(lambda _: _FETCH_SLOTS.release())
+    try:
+        return fut.result(timeout=_FETCH_SECONDS)
     except TimeoutError:
         return None
-    finally:
-        one.shutdown(wait=False)
 
 
 def page_text(sess, domain: str) -> str:
@@ -157,7 +172,6 @@ def hpt_names(sess, domain: str, h) -> str:
             for e in hpttxt.parse(http.decode_text(f.body)).entries:
                 if hospital_score(h["name"], h["city"], e.location_name) >= 0.8:
                     return e.location_name
-            return ""
     return ""
 
 
@@ -270,6 +284,8 @@ def main():
         for i, fut in enumerate(as_completed(futs, timeout=a.minutes * 60), 1):
             try:
                 r = fut.result()
+            except FetchCapacityError:
+                raise
             except Exception as e:  # one bad website must not stop the run
                 print(f"  {futs[fut]}: {e}")
                 r = None
@@ -279,7 +295,8 @@ def main():
                 print(f"  {i}/{len(futs)} hospitals checked, {len(found)} found ({time.time() - t0:.0f}s)", flush=True)
     except TimeoutError:
         print(f"time limit reached; {sum(f.done() for f in futs)}/{len(futs)} hospitals checked")
-    ex.shutdown(wait=False, cancel_futures=True)
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
     print(f"{len(found)} websites found and verified")
 
     ev = REG_DIR / "inferred_websites.csv"
