@@ -14,8 +14,12 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from difflib import SequenceMatcher
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
+import idna
 import pandas as pd
+import requests
+import urllib3
 
 from . import progress
 from . import http, hpttxt, registry
@@ -496,26 +500,42 @@ def plausible_size(n, content_type: str = "") -> bool:
 REFUSES_HEAD = (400, 403, 404, 405, 501)
 
 
+HEAD_WORKERS = 16  # websites checked at once in step 2
 HEADER_BYTES = 16_384
-HEADER_SECONDS = 60
+HEADER_SECONDS = 20  # in all, from the request to the last byte
+HEADER_CONNECT_TIMEOUT = 10
+HEADER_READ_TIMEOUT = 10  # the longest wait for the next bytes
+HEADER_MAX_REDIRECTS = 5
+READ_CHUNK = 4096
 NO_HEADER_FORMATS = ("zip", "xlsx", "xls", "gzip")  # last_updated_on can't be read from their first bytes
 
 
 def read_header(sess, url: str, n: int = HEADER_BYTES, max_seconds: float = HEADER_SECONDS) -> bytes:
-    """The first n bytes of a price file, from one Range request. Reading stops after n bytes
-    even when a server ignores Range and starts sending the whole file, and after max_seconds
-    in all (timeout=30 only limits the wait for each piece, so a slow server could hold a worker)."""
-    buf = b""
+    """The first n bytes of a price file, from one Range request, within about max_seconds.
+
+    Reading stops after n bytes even when a server ignores Range and starts sending the whole file. The
+    deadline is checked after every network read (one read1 call), not after a full buffer, and a read that
+    waits longer than HEADER_READ_TIMEOUT fails, so a server that sends a byte every few seconds cannot hold
+    the worker for much longer than max_seconds plus one read timeout. Pass a session made with
+    http.session(retries=0): this read is optional, so a failing server is not asked again, and the retry
+    policy of the shared session (which sleeps on Retry-After) would otherwise add its own waits."""
+    buf = bytearray()
     deadline = time.monotonic() + max_seconds
-    with sess.get(url, allow_redirects=True, timeout=30, stream=True,
+    with sess.get(url, allow_redirects=True, timeout=(HEADER_CONNECT_TIMEOUT, HEADER_READ_TIMEOUT), stream=True,
                   headers={"Range": f"bytes=0-{n - 1}"}) as g:
         if g.status_code >= 400:
             return b""
-        for chunk in g.iter_content(chunk_size=4096):
-            buf += chunk
-            if len(buf) >= n or time.monotonic() > deadline:
-                break
-    return buf[:n]
+        raw = g.raw
+        read = raw.read1  # returns after one network read (urllib3 2.2 or later); read() waits until the buffer is full
+        try:
+            while len(buf) < n and time.monotonic() < deadline:
+                chunk = read(min(READ_CHUNK, n - len(buf)), decode_content=True)
+                if not chunk:
+                    break
+                buf += chunk
+        except (urllib3.exceptions.HTTPError, requests.RequestException):
+            pass  # the connection failed part way (slow or cut off): keep what arrived
+    return bytes(buf)
 
 
 def last_updated_on(head: bytes) -> str:
@@ -545,11 +565,11 @@ def last_updated_on(head: bytes) -> str:
     return value if len(value) <= 40 else ""
 
 
-def head_mrf(sess, url: str) -> dict:
+def head_mrf(sess, url: str, read_sess=None) -> dict:
     """Metadata for an MRF URL via HTTP HEAD. Where a server refuses HEAD, a GET for the first
     byte, closed after the headers, is used instead and marked in mrf_check_method. For links
-    that work, the file's own last_updated_on is read from its first 16 KB (read_header); no
-    prices are kept, and the file is never downloaded in full."""
+    that work, the file's own last_updated_on is read from its first 16 KB (read_header, through
+    read_sess, a session without retries); no prices are kept, and the file is never downloaded in full."""
     rec = {"mrf_url": url, "mrf_http_status": None, "mrf_content_type": "", "mrf_bytes": None,
            "mrf_last_modified": "", "mrf_last_updated_on": "", "mrf_final_url": "", "mrf_filename": "",
            "mrf_error": "", "mrf_check_method": "", "mrf_access_issue": ""}
@@ -587,7 +607,7 @@ def head_mrf(sess, url: str) -> dict:
     fmt = mrf_format(url, rec["mrf_content_type"], rec["mrf_filename"], rec["mrf_final_url"])
     if rec["mrf_http_status"] is not None and rec["mrf_http_status"] < 400 and fmt not in NO_HEADER_FORMATS:
         try:
-            rec["mrf_last_updated_on"] = last_updated_on(read_header(sess, url))
+            rec["mrf_last_updated_on"] = last_updated_on(read_header(read_sess or sess, url))
         except Exception:  # noqa: BLE001
             pass  # the date is optional: keep the HEAD result
     return rec
@@ -657,12 +677,12 @@ def _formats(m: pd.DataFrame) -> pd.DataFrame:
     return m
 
 
-def add_head(m: pd.DataFrame) -> pd.DataFrame:
+def add_head(m: pd.DataFrame, workers: int = HEAD_WORKERS) -> pd.DataFrame:
     """Step 2: HTTP HEAD every price-file link, plus its first 16 KB for last_updated_on."""
     m = m.drop(columns=[c for c in (*HEAD_COLS, "mrf_format") if c in m.columns])
     urls = sorted({u for u in m["mrf_url"] if isinstance(u, str) and u.startswith("http")})
     if urls:
-        m = m.merge(head_all(urls), on="mrf_url", how="left")
+        m = m.merge(head_all(urls, workers), on="mrf_url", how="left")
     for c in HEAD_COLS:
         if c not in m.columns:
             m[c] = None
@@ -682,25 +702,96 @@ def carry_head(m: pd.DataFrame) -> pd.DataFrame:
     return _formats(m)
 
 
-def run_head(path: Path | None = None) -> Path:
+def run_head(path: Path | None = None, workers: int = HEAD_WORKERS) -> Path:
     """Step 2 on its own: HEAD the price-file links in an existing hospital_mrfs.csv."""
     p = path or DISC_DIR / "hospital_mrfs.csv"
-    m = add_head(pd.read_csv(p, dtype=str, keep_default_na=False))
+    m = add_head(pd.read_csv(p, dtype=str, keep_default_na=False), workers)
     m.to_csv(p, index=False)
     progress.finish(f"crawl done: {m['ccn'].nunique():,} hospitals, "
                     f"{m['mrf_url'].replace('', pd.NA).dropna().nunique():,} price-file links")
     return p
 
 
-def head_all(urls: list[str], workers: int = 8) -> pd.DataFrame:
+MAX_HOST_FAILURES = 3  # connection failures in a row before the rest of an origin's links are skipped
+CONNECTION_FAILURES = ("SSLError", "ConnectionError", "ConnectTimeout", "ReadTimeout", "RetryError")  # as mrf_error begins: the host does not answer, or keeps refusing (429, 5xx)
+DEFAULT_PORTS = {"http": 80, "https": 443}
+POOL = re.compile(r"\w+: \w*ConnectionPool\(host='([^']*)', port=\d+\)")  # how requests names the server a connection failed on
+
+
+def ascii_host(host: str) -> str:
+    """The host as requests spells it in its errors: lower case, Unicode names in punycode, no trailing dot."""
+    host = host.lower().removesuffix(".")
+    try:
+        return idna.encode(host, uts46=True).decode()
+    except UnicodeError:  # a name that cannot be encoded stays as written
+        return host
+
+
+def origin(url: str) -> tuple:
+    """(scheme, host, port) of a link: http:// and https:// on one host can behave differently.
+    An unreadable port is None, so such a link is checked on its own (and fails on its own)."""
+    u = urlsplit(url)
+    scheme = u.scheme.lower()
+    try:
+        port = DEFAULT_PORTS.get(scheme) if u.port is None else u.port
+    except ValueError:
+        port = None
+    return scheme, ascii_host(u.hostname or ""), port
+
+
+def by_host(urls: list[str]) -> list[list[str]]:
+    """The links grouped by host name, the host with the most links first (so the longest queue starts at once)."""
+    groups: dict[str, list[str]] = {}
+    for u in urls:
+        groups.setdefault(origin(u)[1], []).append(u)
+    return sorted(groups.values(), key=len, reverse=True)
+
+
+def names_host(error: str, host: str) -> bool:
+    """True if a connection error is about `host` itself: its pool message names this host (on any scheme or port,
+    as a link may redirect from http to the https of the same server)."""
+    m = POOL.match(error)
+    return bool(m) and ascii_host(m[1]) == host
+
+
+def check_host(sess, read_sess, urls: list[str]) -> list[dict]:
+    """The links of one host name, checked one after the other (never two at once on the same server).
+
+    After MAX_HOST_FAILURES connection failures, timeouts or refusals (429, 5xx) in a row the rest of that origin
+    (scheme and port) are not tried: a server whose certificate fails or that does not answer will not answer the next
+    link either (apps.para-hcfs.com has about 300 links that all fail the same TLS check), while its other origin may work.
+    Only a failure that names this host counts: a link that redirects to another host and fails there says
+    nothing about this one. A success, or any answer from the server, starts the count again."""
+    out, failures, last = [], Counter(), {}
+    for u in urls:
+        o = origin(u)
+        if failures[o] >= MAX_HOST_FAILURES:
+            out.append({"mrf_url": u, "mrf_http_status": None, "mrf_content_type": "", "mrf_bytes": None,
+                        "mrf_last_modified": "", "mrf_last_updated_on": "", "mrf_final_url": "", "mrf_filename": "",
+                        "mrf_error": f"not tried, {failures[o]} links of this website failed to connect: {last[o]}"[:200],
+                        "mrf_check_method": ""})
+            continue
+        rec = head_mrf(sess, u, read_sess)
+        error = rec.get("mrf_error") or ""
+        if error.startswith(CONNECTION_FAILURES) and names_host(error, o[1]):
+            failures[o], last[o] = failures[o] + 1, error[:120]
+        else:
+            failures[o] = 0
+        out.append(rec)
+    return out
+
+
+def head_all(urls: list[str], workers: int = HEAD_WORKERS) -> pd.DataFrame:
+    """Step 2: one worker per host name at a time, up to ``workers`` hosts at once."""
     sess = http.session()
-    out = []
+    read_sess = http.session(retries=0, max_redirects=HEADER_MAX_REDIRECTS)
+    groups = by_host(urls)
+    done = {}
     with ThreadPoolExecutor(max_workers=workers) as ex:
-        for i, rec in enumerate(ex.map(lambda u: head_mrf(sess, u), urls), 1):
-            out.append(rec)
-            if i % 100 == 0 or i == len(urls):
-                progress.report("step 2 of 2, price-file links checked", i, len(urls), force=i == len(urls))
-    return pd.DataFrame(out)
+        for recs in ex.map(lambda g: check_host(sess, read_sess, g), groups):
+            done.update({r["mrf_url"]: r for r in recs})
+            progress.report("step 2 of 2, price-file links checked", len(done), len(urls), force=len(done) == len(urls))
+    return pd.DataFrame([done[u] for u in urls])
 
 
 ARCHIVE_MINUTES = 15
@@ -770,7 +861,7 @@ def run(reg_path: Path | None = None, limit: int | None = None, workers: int = 1
                                        "has_contact", "issues"])
     m = match(reg, dom_df, ent_df, universe=registry.load())
     if head:
-        m = add_head(m)
+        m = add_head(m, workers)
     else:  # step 1 only: keep the last crawl's HEAD results for links seen before
         m = carry_head(m)
     DISC_DIR.mkdir(parents=True, exist_ok=True)
