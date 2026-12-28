@@ -4,9 +4,10 @@
 # prod is only a branch pointing at an older commit of main. Run from the repository root.
 set -euo pipefail
 rm -rf _site _prod
-mkdir -p _site
-if git fetch -q --depth=1 origin prod:refs/remotes/origin/prod 2>/dev/null; then
-  git worktree add -q --detach _prod origin/prod
+prod_ref=$(git ls-remote --heads origin refs/heads/prod)
+if [ -n "$prod_ref" ]; then
+  git fetch --depth=1 origin +refs/heads/prod:refs/remotes/origin/prod
+  git worktree add -q --force --detach _prod origin/prod
   PROD=_prod
 else
   echo "no prod branch yet: publishing main as prod too"
@@ -34,5 +35,6 @@ for p in pathlib.Path("_site/dev").glob("*.html"):
     s = re.sub(r"(<body[^>]*>)", r"\1" + banner, s, count=1)
     p.write_text(s)
 P
+prod_commit=$(git -C "$PROD" rev-parse --short HEAD)
 [ "$PROD" = _prod ] && git worktree remove --force _prod
-echo "prod: $(git rev-parse --short origin/prod 2>/dev/null || git rev-parse --short HEAD)  dev: $(git rev-parse --short HEAD)"
+echo "prod: $prod_commit  dev: $(git rev-parse --short HEAD)"
