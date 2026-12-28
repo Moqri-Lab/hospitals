@@ -6,6 +6,16 @@ import { row, dataOf } from "./fixture.mjs";
 
 const build = (rows, extra) => buildHospitals(dataOf(rows, extra));
 
+test("fixture rows reject unknown columns by name", () => {
+  assert.throws(() => row({ mrf_typo: "value" }), /mrf_typo/);
+});
+
+test("a price file retains both published dates", () => {
+  const dates = { mrf_last_updated_on: "March 1, 2026", mrf_last_updated_on_iso: "2026-03-01" };
+  const [h] = build([row({ mrf_url: "https://a.org/prices.csv", ...dates })]);
+  for (const [key, value] of Object.entries(dates)) assert.equal(h.files[0].raw[key], value);
+});
+
 test("rows of one CCN become one hospital whose files are the rows with a link", () => {
   const hs = build([
     row({ ccn: "1", mrf_url: "https://a.org/one.csv", mrf_format: "csv", mrf_size_mb: "12.5", mrf_http_status: "200.0", location_name: "West; East" }),
@@ -38,6 +48,16 @@ test("a link that is not a web address is kept as text and never becomes a link"
   assert.equal(h.files[0].url, "");
   assert.equal(h.files[0].sourceUrl, "");
   assert.equal(h.files[0].rawUrl, "javascript:alert(1)");
+});
+
+test("price file links require an explicit web address without control characters", () => {
+  for (const url of ["https://a\nb.org/c.csv", "https://example.org/a\tb", "https://example.org/a\rb", "https://?", "https:///example.org", "https://\\example.org", "https:example.org", "ftp://example.org", "https://example.org:bad"]) {
+    const [h] = build([row({ mrf_url: url })]);
+    assert.equal(h.files[0].url, "", JSON.stringify(url));
+    assert.equal(h.files[0].rawUrl, url);
+  }
+  const valid = "http://example.org/a b.csv";
+  assert.equal(build([row({ mrf_url: valid })])[0].files[0].url, valid);
 });
 
 test("the name in the hospital's file skips values that look like street addresses", () => {
@@ -131,11 +151,13 @@ test("each CSV row keeps the website and cms-hpt.txt that listed its own price f
 });
 
 test("words like constructor in data never reach Object.prototype", () => {
-  const [h] = build([row({ name: "CONSTRUCTOR HOSPITAL", facility_type: "constructor", state: "ZZ", ein: "__proto__" })]);
+  const before = Object.getOwnPropertyDescriptors(Object.prototype);
+  const [h] = build([row({ name: "CONSTRUCTOR HOSPITAL", location_name: "Constructor Campus", facility_type: "constructor", state: "ZZ", ein: "__proto__" })]);
   assert.equal(h.name, "Constructor Hospital");
   assert.equal(h.typeLabel, "constructor");
   assert.equal(summarize([h]).states.ZZ.name, "ZZ");
   assert.equal(einLink("constructor", h, ownerLists({})).title, "Not a tax-exempt organization");
+  assert.deepEqual(Object.getOwnPropertyDescriptors(Object.prototype), before);
   assert.equal(Object.constructor.Constructor, undefined);
 });
 

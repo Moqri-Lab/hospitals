@@ -22,5 +22,10 @@ test("every state in the data has a name, and the statuses add up", () => {
 });
 
 test("no price-file link reaches the page unless it is a full http(s) link", () => {
-  for (const f of hospitals.flatMap((h) => h.files)) assert.ok(f.url === "" || /^https?:\/\/[^/]/i.test(f.url));
+  for (const { url } of hospitals.flatMap((h) => h.files)) {
+    if (url === "") continue;
+    assert.doesNotMatch(url, /\p{Cc}/u);
+    assert.match(url, /^https?:\/\/[^/\\?#\s]/i);
+    assert.ok(new URL(url).hostname);
+  }
 });
