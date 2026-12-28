@@ -99,6 +99,26 @@ def crawl_with_dates(tmp_path, monkeypatch, raw):
     monkeypatch.setattr(site.registry, "load", lambda *a, **k: reg.copy())
 
 
+@pytest.mark.filterwarnings("error:.*not supported as a fill value")
+def test_catalog_formats_counts_and_leaves_missing_campuses_blank(tmp_path, monkeypatch):
+    crawl_with_dates(tmp_path, monkeypatch, ["", ""])
+    path = tmp_path / "data" / "discovery" / "hospital_mrfs.csv"
+    crawl = pd.read_csv(path, dtype=str, keep_default_na=False)
+    crawl["location_name"] = ["North; South; North", ""]
+    crawl.to_csv(path, index=False)
+    assert list(site.catalog()["n_campuses"]) == ["2", ""]
+
+
+@pytest.mark.filterwarnings("error:.*not supported as a fill value")
+@pytest.mark.parametrize("profiles, expected", [({}, ["", ""]), ({"000002": "hospital"}, ["", "hospital"])])
+def test_catalog_exports_blank_for_missing_care_compare_profiles(tmp_path, monkeypatch, profiles, expected):
+    crawl_with_dates(tmp_path, monkeypatch, ["", ""])
+    monkeypatch.setattr(site, "care_compare_profiles", lambda: profiles)
+    site.build()
+    published = pd.read_csv(tmp_path / "data" / "catalog.csv", dtype=str, keep_default_na=False)
+    assert list(published["care_compare"]) == expected
+
+
 def test_catalog_md_shows_the_iso_date_in_its_own_column(tmp_path, monkeypatch):
     crawl_with_dates(tmp_path, monkeypatch, ["2026-07-01", "5/23/2026", "06-30-26"])
     site.build()

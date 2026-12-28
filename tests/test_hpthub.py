@@ -138,6 +138,20 @@ def test_hospital_score_city_bonus():
     assert hospital_score("Beaumont Hospital - Dearborn", "Dearborn", "Corewell Health Dearborn") > base
 
 
+def test_city_fallback_requires_an_unambiguous_city_phrase():
+    from hpthub.discover import hospital_score
+
+    loc = "Clinic (St. Louis)"
+    assert hospital_score("Mercy", "St Louis", loc) > name_score("Mercy", loc)
+    reg = pd.DataFrame([{"ccn": "999901", "name": "Mercy", "city": "St Louis", "domains": "a.org"},
+                        {"ccn": "999902", "name": "Hope", "city": "East St Louis", "domains": "a.org"}])
+    doms = pd.DataFrame([{"domain": "a.org", "found": True}])
+    entries = pd.DataFrame([{"domain": "a.org", "location_name": loc, "mrf_url": "u"}])
+    assert match(reg.head(1), doms, entries, universe=reg).loc[0, "match_status"] == "matched-city"
+    reg.loc[1, "city"] = "St.  Louis"
+    assert match(reg.head(1), doms, entries, universe=reg).loc[0, "match_status"] == "low-confidence"
+
+
 def test_plausible_size():
     from hpthub.discover import plausible_size
     assert not plausible_size(20, "application/octet-stream")
@@ -599,6 +613,30 @@ def _cms_dir(tmp_path, rows):
         "PRVDR_NUM,FAC_NAME,ST_ADR,CITY_NAME,STATE_CD,ZIP_CD,PRVDR_CTGRY_SBTYP_CD,BED_CNT,GNRL_CNTL_TYPE_CD,PGM_TRMNTN_CD\n"
         + "".join(f"{ccn},{name},1 MAIN ST,{city},{st},00000,01,20,{own},00\n" for ccn, name, city, st, own in rows))
     return tmp_path
+
+
+def test_registry_build_reads_each_domain_input_once(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    monkeypatch.setattr(registry, "REG_DIR", tmp_path)
+    leads, overrides = tmp_path / "domain_leads.csv", tmp_path / "domains.csv"
+    leads.write_text("ccn,domains,source\n1,first.org dropbox.com,wikidata\n1,second.org first.org,osm\n")
+    overrides.write_text("ccn,domains,source\n2,manual.org dropbox.com,manual\n2,,llm\n")
+    reads = {leads: 0, overrides: 0}
+    original = Path.open
+
+    def track(path, *args, **kwargs):
+        if path in reads:
+            reads[path] += 1
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", track)
+    df = registry.build(_cms_dir(tmp_path, [("000001", "First", "City", "OH", "05"),
+                                            ("000002", "Second", "City", "OH", "05")])).set_index("ccn")
+    assert list(df.loc["000001", ["domains", "domain_source", "web_wikidata", "web_osm"]]) == [
+        "first.org second.org", "lead:wikidata+osm", "first.org", "second.org first.org"]
+    assert df.loc["000002", "domains"] == df.loc["000002", "web_manual"] == "manual.org"
+    assert reads == {leads: 1, overrides: 1}
 
 
 def test_hospitals_run_by_an_indian_health_program_are_exempt(tmp_path):
