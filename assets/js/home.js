@@ -170,8 +170,12 @@ function clearFilter(key) {
 }
 
 // ---------- Table ----------
+function matchingHospitals() {
+  return sortHospitals(filterHospitals(hospitals, view.query), view.query);
+}
+
 function update() {
-  current = sortHospitals(filterHospitals(hospitals, view.query), view.query);
+  current = matchingHospitals();
   history.replaceState(null, "", location.pathname + toSearch(view.query));
   const pages = Math.max(1, Math.ceil(current.length / view.size));
   view.page = Math.min(view.page, pages);
@@ -311,14 +315,16 @@ function wire() {
   $("#m-dir").addEventListener("click", () => { view.query.sortDir *= -1; update(); });
 
   $("#export").addEventListener("click", () => {
+    // The search input may have changed since the last debounced render.
+    const matches = matchingHospitals();
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([toCsv(exportRows(current))], { type: "text/csv" }));
+    a.href = URL.createObjectURL(new Blob([toCsv(exportRows(matches))], { type: "text/csv" }));
     a.download = `hospital-price-files-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.append(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    toast(`Exported ${fmt(current.length)} hospitals`);
+    toast(`Exported ${fmt(matches.length)} hospitals`);
   });
 }
 
