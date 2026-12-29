@@ -334,7 +334,7 @@ async function load(url) {
 }
 
 async function start() {
-  const [data, shapes] = await Promise.all([load("data.json"), load("assets/us-states.json")]);
+  const [data, shapes] = await Promise.all([load("data.json"), load("assets/us-states.json").catch(() => null)]);
   hospitals = buildHospitals(data);
   view.lists = ownerLists(data);
   summary = summarize(hospitals);
@@ -343,10 +343,15 @@ async function start() {
   fillSelects();
   syncControls();
   syncDensity();
-  $("#legend").innerHTML = legendHtml(view.metric);
-  paintMap = createMap({ svg: $("#map"), box: $("#map-box"), tip: $("#tip"), states: shapes, onSelect: selectState });
-  paintMap(view.metric, summary.states, view.query.state);
-  mappedStates = new Set(shapes.map((s) => s.abbr));
+  if (shapes) {
+    $("#legend").innerHTML = legendHtml(view.metric);
+    paintMap = createMap({ svg: $("#map"), box: $("#map-box"), tip: $("#tip"), states: shapes, onSelect: selectState });
+    paintMap(view.metric, summary.states, view.query.state);
+    mappedStates = new Set(shapes.map((s) => s.abbr));
+  } else {
+    const mapCard = $("#map-box")?.closest(".card");
+    if (mapCard) mapCard.hidden = true;
+  }
   renderSummary();
   openDrawer = initDrawer($("#drawer"), view, toast);
   wire();
@@ -357,5 +362,7 @@ async function start() {
 start().catch((err) => {
   console.error(err);
   $("#load-error").hidden = false;
+  const activeRow = $("#active-row");
+  if (activeRow) activeRow.textContent = err instanceof Error ? err.message : String(err);
   $("#catalog").setAttribute("aria-busy", "false");
 });
