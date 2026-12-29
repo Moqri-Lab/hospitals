@@ -3,7 +3,7 @@ name: pages
 on:
   push:
     branches: [main]
-    paths: ["*.html", "assets/**", "data.json", "data/**", "scripts/build_pages.sh", "scripts/dir_index.py", ".github/workflows/pages.yml"]
+    paths: ["*.html", "assets/**", "data.json","meta.json", "data/**", "scripts/build_pages.sh", "scripts/dir_index.py", ".github/workflows/pages.yml"]
   workflow_dispatch:
   workflow_call:
 permissions:

@@ -536,4 +536,6 @@ def build() -> Path:
     out = ROOT / "data.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, separators=(",", ":")))
+    meta = {"generated_at": payload["generated_at"]}
+    (out.parent / "meta.json").write_text(json.dumps(meta, separators=(",", ":")))
     return out

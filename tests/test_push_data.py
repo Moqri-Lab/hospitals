@@ -52,6 +52,7 @@ def world(tmp_path):
     write(seed, "data/registry/rules.csv", "rule\nold\n")
     write(seed, "data/discovery/domains.csv", "domain\nold\n")
     write(seed, "data.json", "built from: old|old\n")
+    write(seed, "meta.json", "meta old\n")
     write(seed, "data/catalog.csv", "catalog old\n")
     write(seed, "data/ccn_ein.csv", "ein old\n")
     write(seed, "data/registry/domains.csv", "ccn,domain\n1,old.org\n")
@@ -67,8 +68,8 @@ def world(tmp_path):
     shim.mkdir()
     py = shim / "python"
     py.write_text('#!/bin/sh\n[ "$1 $2 $3" = "-m hpthub site" ] || exit 2\n'
-                  'h=$(tail -n +2 data/registry/hospitals.csv | tr "\\n" ";")\nr=$(tail -n +2 data/registry/rules.csv | tr "\\n" ";")\n'
-                  'echo "built from: $h|$r" > data.json\necho "catalog $h" > CATALOG.md\necho "catalog $h|$r" > data/catalog.csv\necho "ein $h|$r" > data/ccn_ein.csv\n')
+              'h=$(tail -n +2 data/registry/hospitals.csv | tr "\\n" ";")\nr=$(tail -n +2 data/registry/rules.csv | tr "\\n" ";")\n'
+              'echo "built from: $h|$r" > data.json\necho "meta $h|$r" > meta.json\necho "catalog $h" > CATALOG.md\necho "catalog $h|$r" > data/catalog.csv\necho "ein $h|$r" > data/ccn_ein.csv\n')
     py.chmod(py.stat().st_mode | stat.S_IEXEC)
     return remote, bot, person, shim
 
