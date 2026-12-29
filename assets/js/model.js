@@ -115,7 +115,9 @@ export function ownerLists(data) {
 export function einLink(ein, h, { exempt, fac }) {
   const type = own(exempt, ein);
   const audit = own(fac, ein);
-  const propublica = `https://projects.propublica.org/nonprofits/organizations/${+ein.replace(/-/g, "")}`;
+  // kept as a string: an EIN starting with 0 ("01" through "06" are real IRS prefixes) would
+  // lose that leading digit if this were converted to a number first
+  const propublica = `https://projects.propublica.org/nonprofits/organizations/${ein.replace(/-/g, "")}`;
   const facUrl = audit && `https://app.fac.gov/dissemination/summary/${encodeURIComponent(audit[0])}`;
   const government = /^Government/.test(h.ownership || "") && !/Federal/.test(h.ownership || "");
   if (type === "full") return { url: propublica, title: `ProPublica Nonprofit Explorer: Form 990 filings for EIN ${ein}` };

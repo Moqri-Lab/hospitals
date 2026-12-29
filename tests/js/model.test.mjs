@@ -79,6 +79,8 @@ test("an EIN links to the best source for that organization", () => {
   const h = (over = {}) => ({ ownership: "Voluntary non-profit - Private", owners: "", publicParent: "", ...over });
   const lists = (exempt = {}, fac = {}) => ({ exempt, fac });
   assert.match(einLink("12-3456789", h(), lists({ "12-3456789": "full" })).url, /propublica\.org\/nonprofits\/organizations\/123456789$/);
+  // #(leading zero): an EIN beginning with 0 ("01" through "06" are real IRS prefixes) must keep that digit
+  assert.match(einLink("06-0000124", h(), lists({ "06-0000124": "full" })).url, /propublica\.org\/nonprofits\/organizations\/060000124$/);
   const gov = einLink("12-3456789", h({ ownership: "Government - Local" }), lists({}, { "12-3456789": ["abc", "FY2024"] }));
   assert.match(gov.url, /app\.fac\.gov\/dissemination\/summary\/abc/);
   assert.match(gov.title, /^Government entity \(no Form 990 required\)/);
