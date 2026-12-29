@@ -40,6 +40,7 @@ ccn,domains,source,note
 220062,www.adcare.com,llm,cms-hpt.txt on www.adcare.com lists this hospital (checked 2026-11-14); verified by next crawl
 223300,franciscans.childrenshospital.org franciscanchildrens.org,llm,cms-hpt.txt on franciscans.childrenshospital.org lists this hospital (checked 2026-11-14); verified by next crawl
 241367,www.weliahealth.org weliahealth.org,llm,cms-hpt.txt on www.weliahealth.org lists this hospital (checked 2026-11-14); verified by next crawl
+250042,nwmrmc.org,manual,cms-hpt.txt on nwmrmc.org lists Northwest Mississippi Regional Medical Center (checked in a browser 2026-12-26; the crawler is refused); replaces the deltahealthsystem.org lead (issue 128)
 271312,pchospital.us,llm,cms-hpt.txt on pchospital.us lists this hospital (checked 2026-11-14); verified by next crawl
 281302,pawneehospital.socs.net pawneehospital.com socs.net,llm,cms-hpt.txt on pawneehospital.socs.net lists this hospital (checked 2026-11-14); verified by next crawl
 294012,www.sevenhillsbi.com,llm,cms-hpt.txt on www.sevenhillsbi.com lists this hospital (checked 2026-11-14); verified by next crawl
